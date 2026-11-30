@@ -406,7 +406,8 @@ class OutlineItem:
             strict: If ``True``, raise :class:`OutlineStructureError` on any
                 structural problem (such as a missing required ``/Title``).
                 If ``False`` (default), quietly correct such problems where the
-                repair is known; a missing ``/Title`` becomes an empty string.
+                repair is known; a missing ``/Title`` becomes an empty string,
+                and ``/A`` is ignored if there is also a ``/Dest``.
         """
         try:
             title = str(obj.Title)
@@ -430,6 +431,11 @@ class OutlineItem:
             raise OutlineStructureError(
                 f"Unexpected object type in Outline's /A: {action!r}"
             )
+        if destination is not None and action is not None:
+            # 12.3.3: /Dest and /A exclude each other, but some PDFs have both.
+            if strict:
+                raise OutlineStructureError("Outline node has both /Dest and /A")
+            action = None
 
         color = None
         c_val = obj.get(Name.C)

@@ -918,3 +918,40 @@ def test_missing_title_strict_raises(missing_title_doc):
     with pytest.raises(OutlineStructureError, match="Title"):
         with missing_title_doc.open_outline(strict=True) as outline:
             _ = outline.root
+
+
+@pytest.fixture
+def dest_and_action_doc():
+    # Spec-invalid: outline item has both /Dest and /A
+    pdf = Pdf.new()
+    pdf.add_blank_page()
+    item = pdf.make_indirect(
+        Dictionary(
+            Title=String('Test'),
+            Dest=[pdf.pages[0].obj, Name.Fit],
+            A=Dictionary(S=Name.URI, URI=String('https://example.com')),
+        )
+    )
+    pdf.Root.Outlines = pdf.make_indirect(
+        Dictionary(Type=Name.Outlines, First=item, Last=item, Count=1)
+    )
+    yield pdf
+
+
+def test_dest_and_action_nonstrict_recovers(dest_and_action_doc):
+    """/A is quietly ignored by default if there is also a /Dest."""
+    with dest_and_action_doc.open_outline() as outline:
+        assert len(outline.root) == 1
+        item = outline.root[0]
+        assert item.destination == Array([dest_and_action_doc.pages[0].obj, Name.Fit])
+        assert item.action is None
+    saved = dest_and_action_doc.Root.Outlines.First
+    assert Name.Dest in saved
+    assert Name.A not in saved
+
+
+def test_dest_and_action_strict_raises(dest_and_action_doc):
+    """Having both /Dest and /A raises OutlineStructureError in strict mode."""
+    with pytest.raises(OutlineStructureError, match="both /Dest and /A"):
+        with dest_and_action_doc.open_outline(strict=True) as outline:
+            _ = outline.root
