@@ -70,6 +70,10 @@ def decode_array(pim: PdfImageBase) -> DecodeArray:
         except (IndexError, TypeError):
             n = 0
         if n > 0:
+            # An explicit /Decode of any length 2*n is honoured, not just
+            # the 2/6/8 lengths accepted above.
+            if len(decode) == 2 * n:
+                return cast(DecodeArray, tuple(float(value) for value in decode))
             return cast(DecodeArray, (0.0, 1.0) * n)
     if pim.image_mask:
         return (0.0, 1.0)  # Default for image masks; per RM 8.9.6.2

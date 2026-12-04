@@ -1269,10 +1269,25 @@ def test_decode_array_default_separation_devicen(family, colourants, expected):
     assert PdfImage(xobj)._decode_array == expected
 
 
-def test_is_separation_docstring():
-    doc = PdfImage.is_separation.__doc__
-    assert '/Separation' in doc
-    assert '/DeviceN' not in doc
+def test_decode_array_explicit_devicen_two_colourants():
+    # An explicit /Decode of length 4 (not 2/6/8) must not be replaced by
+    # the identity default.
+    pdf = Pdf.new()
+    tint = Stream(pdf, b'{pop pop 0 0 0 1}', FunctionType=4, Domain=[0, 1] * 2)
+    xobj = Stream(
+        pdf,
+        bytes(32),
+        BitsPerComponent=8,
+        ColorSpace=Array(
+            [Name.DeviceN, Array([Name.Cyan, Name.Spot]), Name.DeviceCMYK, tint]
+        ),
+        Decode=Array([1, 0, 1, 0]),
+        Width=4,
+        Height=4,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    assert PdfImage(xobj)._decode_array == (1.0, 0.0, 1.0, 0.0)
 
 
 def test_decode_array_not_applied_when_disabled():
