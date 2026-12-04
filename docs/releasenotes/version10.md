@@ -36,6 +36,14 @@ the architecture notes on thread safety.
   The extended appearance generator requires `/MaxLen` on combed fields, draws
   no more characters than there are cells, and draws nothing in a zero-length
   comb. {issue}`748`
+- {attr}`pikepdf.PdfImage.colorspace` now returns `/Separation` for an image
+  in a `/Separation` colour space, or an `/Indexed` one based on it, as it
+  returns `/DeviceN` for `/DeviceN`. Previously it raised
+  `NotImplementedError`, although {attr}`pikepdf.PdfImage.mode` was already
+  `'Separation'`.
+- Images in `/Separation` and `/DeviceN` colour spaces now get the default
+  `/Decode` arrays given by ISO 32000-2 Table 88 instead of raising
+  `NotImplementedError`.
 
 ## v10.18.3
 
