@@ -29,6 +29,13 @@ the architecture notes on thread safety.
   Info entries that were not edited, such as `/Creator` and `/CreationDate`.
   XMP is now filled from Document Info when the `with` block is entered.
   {issue}`760`
+- {attr}`pikepdf.form.TextField.max_length` now finds an inherited `/MaxLen`
+  past null entries, and reads a real `/MaxLen` as an integer. A `/MaxLen` that
+  is negative or not a number now raises `ValueError` or `TypeError` when the
+  field is filled, unless the form was opened with `ignore_max_length=True`.
+  The extended appearance generator requires `/MaxLen` on combed fields, draws
+  no more characters than there are cells, and draws nothing in a zero-length
+  comb. {issue}`748`
 
 ## v10.18.3
 
