@@ -939,15 +939,34 @@ def dest_and_action_doc():
 
 
 def test_dest_and_action_nonstrict_recovers(dest_and_action_doc):
-    """/A is quietly ignored by default if there is also a /Dest."""
+    """/A is ignored, with a warning, but kept in the file when unchanged."""
     with dest_and_action_doc.open_outline() as outline:
-        assert len(outline.root) == 1
+        with pytest.warns(UserWarning, match="both /Dest and /A"):
+            assert len(outline.root) == 1
         item = outline.root[0]
         assert item.destination == Array([dest_and_action_doc.pages[0].obj, Name.Fit])
         assert item.action is None
     saved = dest_and_action_doc.Root.Outlines.First
     assert Name.Dest in saved
+    # Viewers disagree on which entry wins, so a read must not drop /A
+    assert saved.A.URI == 'https://example.com'
+
+
+def test_dest_and_action_changed_destination_drops_action(dest_and_action_doc):
+    with dest_and_action_doc.open_outline() as outline:
+        with pytest.warns(UserWarning, match="both /Dest and /A"):
+            item = outline.root[0]
+        item.destination = Array([dest_and_action_doc.pages[0].obj, Name.FitH, 0])
+    saved = dest_and_action_doc.Root.Outlines.First
+    assert saved.Dest[1] == Name.FitH
     assert Name.A not in saved
+
+
+def test_dest_and_malformed_action_nonstrict(dest_and_action_doc):
+    dest_and_action_doc.Root.Outlines.First.A = Array()
+    with pytest.warns(UserWarning, match="both /Dest and /A"):
+        with dest_and_action_doc.open_outline() as outline:
+            assert outline.root[0].action is None
 
 
 def test_dest_and_action_strict_raises(dest_and_action_doc):

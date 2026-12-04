@@ -20,8 +20,10 @@ the architecture notes on thread safety.
 
 - Fixed a `ValueError` when reading an outline (bookmarks) with an item that has
   both `/Dest` and `/A`, which the PDF specification does not allow. By default,
-  `Pdf.open_outline()` now ignores `/A` in such an item; passing `strict=True`
-  raises `OutlineStructureError` instead.
+  `Pdf.open_outline()` now uses `/Dest`, ignores `/A` with a warning, and keeps
+  the stored `/A` unless the item's destination is changed, since viewers
+  disagree on which entry wins. Passing `strict=True` raises
+  `OutlineStructureError` instead.
 
 ## v10.18.3
 
