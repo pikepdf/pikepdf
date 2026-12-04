@@ -50,6 +50,13 @@ static bool objectlist_equal(const ObjectList &self, const ObjectList &other)
     return true;
 }
 
+// Iterator over an _ObjectList that refers to its position by index, as
+// bind_vector's does, so that it stays valid when the list changes.
+struct ObjectListIterator {
+    py::object owner;
+    size_t index = 0;
+};
+
 // Encode every element of a Python iterable, or raise.
 static ObjectList objectlist_encode_all(py::iterable values)
 {
@@ -93,8 +100,56 @@ void init_object_list(py::module_ &m)
     // Discard the comparison methods bind_vector generated, so that the
     // replacements below become the only overloads instead of being appended
     // behind bind_vector's stricter and identity-based ones.
-    for (const char *method : {"__eq__", "__ne__", "__contains__", "count", "remove"})
+    //
+    // bind_vector's __getitem__ and __iter__ hand the type caster a reference
+    // into the list. Converting an element may run Python code, such as a
+    // finalizer, or let another thread run while it waits for a lock, and
+    // that code may change the list and free the storage the reference points
+    // into. Their replacements return a copy of the element instead.
+    for (const char *method : {"__eq__",
+             "__ne__",
+             "__contains__",
+             "count",
+             "remove",
+             "__getitem__",
+             "__iter__"})
         py::delattr(objectlist, method);
+
+    py::class_<ObjectListIterator>(m, "_ObjectListIterator")
+        .def("__iter__", [](py::handle self) { return self; })
+        .def("__next__", [](ObjectListIterator &it) -> QPDFObjectHandle {
+            py::ft_object_guard guard(it.owner);
+            auto &items = py::cast<ObjectList &>(it.owner);
+            if (it.index >= items.size()) {
+                // An exhausted iterator stays exhausted if the list grows.
+                it.index = static_cast<size_t>(-1);
+                throw py::stop_iteration();
+            }
+            return items[it.index++];
+        });
+
+    objectlist
+        .def(
+            "__getitem__",
+            [](const ObjectList &self, Py_ssize_t index) -> QPDFObjectHandle {
+                return self[py::detail::wrap(index, self.size())];
+            },
+            py::lock_self())
+        .def(
+            "__getitem__",
+            [](const ObjectList &self, const py::slice &slice) {
+                auto [start, stop, step, length] = slice.compute(self.size());
+                ObjectList result;
+                result.reserve(length);
+                for (size_t i = 0; i < length; ++i) {
+                    result.push_back(self[(size_t)start]);
+                    start += step;
+                }
+                return result;
+            },
+            py::lock_self())
+        .def("__iter__",
+            [](py::handle self) { return ObjectListIterator{py::borrow(self)}; });
 
     objectlist
         .def(

@@ -44,6 +44,11 @@ the architecture notes on thread safety.
 - Images in `/Separation` and `/DeviceN` colour spaces now get the default
   `/Decode` arrays given by ISO 32000-2 Table 88 instead of raising
   `NotImplementedError`.
+- Fixed a rare crash when reading an item of a list of PDF objects, such as
+  the operands that {func}`pikepdf.parse_content_stream` returns, while another
+  thread or a finalizer added items to the same list. Indexing and iteration
+  now return a copy of the item instead of reading it from the list's storage
+  while that storage might be moved.
 
 ## v10.18.3
 
