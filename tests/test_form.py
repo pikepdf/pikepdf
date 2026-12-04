@@ -9,7 +9,7 @@ from io import BytesIO
 import pytest
 
 import pikepdf
-from pikepdf import Array, Dictionary, FormFieldFlag, Name, Pdf, String
+from pikepdf import Array, Dictionary, FormFieldFlag, Name, Pdf, String, as_decimal
 from pikepdf.form import (
     CheckboxField,
     ChoiceField,
@@ -454,9 +454,6 @@ def test_combed_text_zero_max_length(text_appearance_generator, conversion_mode,
         pytest.param(None, ValueError, 'require /MaxLen', id='missing'),
         pytest.param(Name.Oops, TypeError, '/MaxLen must be an integer', id='name'),
         pytest.param(True, TypeError, '/MaxLen must be an integer', id='boolean'),
-        pytest.param(
-            Decimal('2.5'), TypeError, '/MaxLen must be an integer', id='real'
-        ),
         pytest.param(-1, ValueError, 'nonnegative', id='negative'),
     ],
 )
@@ -478,18 +475,70 @@ def test_combed_text_rejects_invalid_max_length(
         else:
             with pytest.raises(error, match=message):
                 _ = field.max_length
+        if text_appearance_generator is not ExtendedAppearanceStreamGenerator:
+            # /MaxLen is ignored and only the extended generator needs it.
+            field.value = 'ABCDE'
+            assert field.value == 'ABCDE'
+            return
         with pytest.raises(error, match=message):
             field.value = 'ABCDE'
-        if text_appearance_generator is ExtendedAppearanceStreamGenerator:
-            raw_field = pdf.acroform.get_fields_with_qualified_name('parent.code')[0]
-            with pytest.raises(error, match=message):
-                form.generate_appearances.generate_text(raw_field)
+        raw_field = pdf.acroform.get_fields_with_qualified_name('parent.code')[0]
+        with pytest.raises(error, match=message):
+            form.generate_appearances.generate_text(raw_field)
 
         assert annotation.V.unparse() == old_value
         assert annotation.AP.N.is_same_object_as(old_appearance)
         assert annotation.AP.N.read_bytes() == old_contents
         assert not form.needs_appearances
         assert pdf.Root.AcroForm.get_raw(Name.NeedAppearances).unparse() == b'false'
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize(
+    'max_length, expected', [(Decimal('3.0'), 3), (Decimal('2.5'), 2)]
+)
+def test_text_real_max_length_read_as_int(conversion_mode, max_length, expected):
+    with _make_text_field_pdf(
+        max_length, combed=False, conversion_mode=conversion_mode
+    ) as pdf:
+        field = Form(pdf)['parent.code']
+        assert type(field.max_length) is int
+        assert field.max_length == expected
+        field.value = 'ABCDE'
+        assert field.value == 'ABCDE'[:expected]
+        # Reading does not rewrite the real /MaxLen
+        assert as_decimal(field.obj.Parent.get_raw(Name.MaxLen)) == max_length
+
+
+@pytest.mark.parametrize('max_length', [-1, Name.Oops])
+def test_noncombed_text_malformed_max_length(max_length):
+    with _make_text_field_pdf(
+        max_length, combed=False, conversion_mode='implicit'
+    ) as pdf:
+        with pytest.raises((TypeError, ValueError)):
+            Form(pdf)['parent.code'].value = 'ABCDE'
+        field = Form(pdf, ignore_max_length=True)['parent.code']
+        field.value = 'ABCDE'
+        assert field.value == 'ABCDE'
+
+
+@pytest.mark.parametrize('generator', [None, DefaultAppearanceStreamGenerator])
+def test_combed_text_missing_max_length_fills_without_extended(generator):
+    with _make_text_field_pdf(None, combed=True, conversion_mode='implicit') as pdf:
+        field = Form(pdf, generator)['parent.code']
+        field.value = 'ABCDE'
+        assert field.value == 'ABCDE'
+
+
+def test_extended_combed_layout_stops_at_max_length():
+    with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
+        form = Form(pdf, ExtendedAppearanceStreamGenerator, ignore_max_length=True)
+        field = form['parent.code']
+        field.value = 'ABCDE'
+        assert field.value == 'ABCDE'
+        stream = field.obj.AP.N.read_bytes()
+        assert b'(D)' in stream
+        assert b'(E)' not in stream
 
 
 @pytest.mark.parametrize('max_length, expected', [(None, 'ABCDE'), (0, '')])

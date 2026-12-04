@@ -16,12 +16,15 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
-## Unreleased
+## v10.18.4
 
-- Text fields validate `/MaxLen` as a nonnegative PDF integer and inherit past
-  null entries. Filling a combed field or generating its extended appearance
-  requires an effective `/MaxLen`. The extended generator renders zero-length
-  combs without text. {issue}`748`
+- {attr}`pikepdf.form.TextField.max_length` now finds an inherited `/MaxLen`
+  past null entries, and reads a real `/MaxLen` as an integer. A `/MaxLen` that
+  is negative or not a number now raises `ValueError` or `TypeError` when the
+  field is filled, unless the form was opened with `ignore_max_length=True`.
+  The extended appearance generator requires `/MaxLen` on combed fields, draws
+  no more characters than there are cells, and draws nothing in a zero-length
+  comb. {issue}`748`
 
 ## v10.18.3
 

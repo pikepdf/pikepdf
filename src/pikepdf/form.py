@@ -31,6 +31,7 @@ from pikepdf import (
     Rectangle,
     Stream,
     String,
+    as_decimal,
     as_int,
     parse_content_stream,
 )
@@ -262,7 +263,12 @@ def _text_max_length(field: AcroFormField) -> int | None:
 
     max_length = as_int(value)
     if max_length is None:
-        raise TypeError("/MaxLen must be an integer")
+        # Some producers write /MaxLen as a real; read it as an integer
+        # (truncated toward zero), but never write one back.
+        real = as_decimal(value)
+        if real is None:
+            raise TypeError("/MaxLen must be an integer")
+        max_length = int(real)
     if max_length < 0:
         raise ValueError("/MaxLen must be nonnegative")
     return max_length
@@ -353,14 +359,16 @@ class TextField(_FieldWrapper):
         # Coerce the value into something acceptable if it isn't
         if not self.is_multiline:
             value = value.replace('\n', '')
-        max_length = self.max_length
-        if self.is_combed:
-            max_length = _require_comb_max_length(max_length)
-        if (
-            not self._form.ignore_max_length
-            and max_length is not None
-            and len(value) > max_length
+        # With ignore_max_length, /MaxLen is not read, so a malformed one does
+        # not block filling the field.
+        max_length = None if self._form.ignore_max_length else self.max_length
+        if self.is_combed and isinstance(
+            self._form.generate_appearances, ExtendedAppearanceStreamGenerator
         ):
+            # Only the extended generator lays out combs by /MaxLen. Check it
+            # before /V changes, so a failure leaves the field as it was.
+            _require_comb_max_length(_text_max_length(self._field))
+        if max_length is not None and len(value) > max_length:
             value = value[:max_length]
             log.warning('Value is too long for text field and is being truncated')
         # Set the value
@@ -1172,6 +1180,9 @@ def _layout_combed_text(
     if max_length == 0:
         # A zero-length field has no cells in which to draw text.
         return
+    # Draw no more characters than there are cells, even when /MaxLen was
+    # ignored or /V was already too long.
+    text = text[: int(max_length)]
     font = da_info.font
     font_size = da_info.font_size
     width = bbox.width
