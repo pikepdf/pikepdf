@@ -87,7 +87,6 @@ class PdfMetadata(MutableMapping[str, Any]):
         self._overwrite_invalid_xml = overwrite_invalid_xml
 
         # Initialize XmpDocument with PDF's XMP data
-        self._had_xmp = Name.Metadata in pdf.Root
         self._xmp_doc = self._load_xmp()
         # DocumentInfo entries that could not be copied into XMP when it was seeded
         # from DocumentInfo, so _update_docinfo must not delete them.
@@ -187,14 +186,22 @@ class PdfMetadata(MutableMapping[str, Any]):
     def __enter__(self) -> Self:
         """Open metadata for editing."""
         self._updating = True
-        if self.sync_docinfo and not self._had_xmp and Name.Info in self._pdf.trailer:
+        # Checked on each entry, not cached, so a reused object does not reseed
+        # over XMP that an earlier block wrote; an empty or invalid /Metadata
+        # stream counts as no XMP.
+        if (
+            self.sync_docinfo
+            and len(self._xmp_doc) == 0
+            and Name.Info in self._pdf.trailer
+        ):
             # Without XMP, DocumentInfo is the only metadata the PDF has. Start from
             # it, or leaving the block would delete the entries that were not edited.
-            self._uncopied_docinfo = self._copy_docinfo(
-                self._pdf.docinfo,
-                delete_missing=False,
-                on_failure=lambda msg, e: warn(msg, stacklevel=5),
-            )
+            with self._pdf.lock():
+                self._uncopied_docinfo = self._copy_docinfo(
+                    self._pdf.docinfo,
+                    delete_missing=False,
+                    on_failure=lambda msg, e: warn(msg, stacklevel=4),
+                )
         return self
 
     def __exit__(

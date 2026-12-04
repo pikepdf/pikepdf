@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from datetime import UTC, datetime, timedelta, timezone
@@ -596,6 +597,42 @@ def test_edit_without_xmp_no_sync(docinfo_only):
 
     assert 'xmp:CreatorTool' not in docinfo_only.open_metadata()
     assert str(docinfo_only.docinfo.Title) == 'Old title'
+
+
+def test_edit_with_empty_xmp_stream_keeps_docinfo(docinfo_only):
+    docinfo_only.Root.Metadata = Stream(docinfo_only, b'')
+    with docinfo_only.open_metadata() as meta:
+        meta['dc:title'] = 'New title'
+
+    assert str(docinfo_only.docinfo.Creator) == 'Chromium'
+
+
+def test_reused_metadata_does_not_reseed(docinfo_only):
+    meta = docinfo_only.open_metadata(set_pikepdf_as_editor=False)
+    with meta:
+        meta['xmp:CreatorTool'] = 'Edited'
+    docinfo_only.docinfo.Creator = 'Changed behind our back'
+    with meta:
+        pass
+
+    assert meta['xmp:CreatorTool'] == 'Edited'
+
+
+def test_seed_without_xmp_does_not_warn_producer(docinfo_only, caplog):
+    with caplog.at_level(logging.WARNING), docinfo_only.open_metadata() as meta:
+        meta['dc:title'] = 'New title'
+
+    assert 'pdf:Producer' not in caplog.text
+
+
+def test_seed_failure_warning_points_at_with(docinfo_only):
+    docinfo_only.docinfo.CreationDate = 'not a date'
+
+    with pytest.warns(UserWarning, match='could not be copied') as record:
+        with docinfo_only.open_metadata():
+            pass
+
+    assert record[0].filename == __file__
 
 
 def test_present_bug_empty_tags(trivial):
