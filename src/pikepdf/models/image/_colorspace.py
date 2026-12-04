@@ -65,10 +65,8 @@ def decode_array(pim: PdfImageBase) -> DecodeArray:
         return (0.0, 1.0)
     if pim.colorspace == '/DeviceN':
         # One [0 1] pair per colourant name (ISO 32000-2 Table 88).
-        try:
-            n = len(pim._colorspaces[1])
-        except (IndexError, TypeError):
-            n = 0
+        colourants = pim._colorspaces[1:2]
+        n = len(colourants[0]) if colourants and isinstance(colourants[0], list) else 0
         if n > 0:
             # An explicit /Decode of any length 2*n is honoured, not just
             # the 2/6/8 lengths accepted above.

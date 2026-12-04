@@ -1269,6 +1269,32 @@ def test_decode_array_default_separation_devicen(family, colourants, expected):
     assert PdfImage(xobj)._decode_array == expected
 
 
+@pytest.mark.parametrize(
+    'colorspace',
+    [
+        [Name.DeviceN],
+        [Name.DeviceN, Name.Spot, Name.DeviceCMYK],
+        [Name.DeviceN, Array([]), Name.DeviceCMYK],
+    ],
+    ids=['no-colourants', 'name-not-array', 'empty-colourants'],
+)
+def test_decode_array_malformed_devicen(colorspace):
+    # Without an array of colourant names there is no default /Decode.
+    pdf = Pdf.new()
+    xobj = Stream(
+        pdf,
+        bytes(16),
+        BitsPerComponent=8,
+        ColorSpace=Array(colorspace),
+        Width=4,
+        Height=4,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    with pytest.raises(NotImplementedError):
+        PdfImage(xobj)._decode_array
+
+
 def test_decode_array_explicit_devicen_two_colourants():
     # An explicit /Decode of length 4 (not 2/6/8) must not be replaced by
     # the identity default.
