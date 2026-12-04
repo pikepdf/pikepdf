@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 
 import pytest
@@ -152,3 +154,47 @@ def test_objectlist_real_roundtrip(resources):
         assert pikepdf.unparse_content_stream(
             rebuilt
         ) == pikepdf.unparse_content_stream(original)
+
+
+_GROW_DURING_CONVERSION = """
+import gc, sys
+from pikepdf import Dictionary
+from pikepdf._core import _ObjectList
+
+items = _ObjectList([Dictionary(N=i) for i in range(20000)])
+
+class Grow:
+    def __init__(self):
+        self.me = self  # a cycle, so only the garbage collector frees it
+    def __del__(self):
+        items.extend([1] * 200000)  # reallocate the list's storage
+
+it = iter(items)
+gc.collect()
+gc.disable()
+Grow()
+gc.set_threshold(1)
+gc.enable()
+# Converting the element allocates a Python object, which runs the collector,
+# which runs __del__ while the conversion is under way.
+value = items[5] if sys.argv[1] == 'getitem' else next(it)
+gc.set_threshold(700)
+assert value == Dictionary(N=5 if sys.argv[1] == 'getitem' else 0), value
+"""
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason="relies on glibc malloc tuning")
+@pytest.mark.parametrize('access', ['getitem', 'iter'])
+def test_element_survives_list_growing_during_conversion(access):
+    # Code that runs while an element is converted to Python (a finalizer, or
+    # another thread while a lock is awaited) may grow the list and move its
+    # storage, so the conversion must work from a copy of the element. Large
+    # allocations are mmapped, so a read of the old storage faults.
+    proc = subprocess.run(
+        [sys.executable, '-c', _GROW_DURING_CONVERSION, access],
+        env={**os.environ, 'MALLOC_MMAP_THRESHOLD_': '65536'},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
