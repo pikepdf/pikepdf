@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
 from enum import Enum, IntFlag
 from itertools import chain
@@ -333,6 +334,10 @@ class OutlineItem:
         self.color = color
         self.flags = flags
         self.structure_element = structure_element
+        # The /Dest read from an item that also has a /A (which the spec does
+        # not allow). Viewers disagree on which one wins, so the stored /A is
+        # kept for as long as the destination is left unchanged.
+        self._dest_beside_stored_action: Array | String | Name | None = None
 
     @property
     def italic(self) -> bool:
@@ -406,7 +411,10 @@ class OutlineItem:
             strict: If ``True``, raise :class:`OutlineStructureError` on any
                 structural problem (such as a missing required ``/Title``).
                 If ``False`` (default), quietly correct such problems where the
-                repair is known; a missing ``/Title`` becomes an empty string.
+                repair is known; a missing ``/Title`` becomes an empty string,
+                and ``/A`` is ignored, with a warning, if there is also a
+                ``/Dest``. The ignored ``/A`` stays in the file unless the
+                item's destination is changed.
         """
         try:
             title = str(obj.Title)
@@ -426,6 +434,17 @@ class OutlineItem:
                 f"Unexpected object type in Outline's /Dest: {destination!r}"
             )
         action = obj.get(Name.A)
+        action_ignored = False
+        if destination is not None and action is not None:
+            # 12.3.3: /Dest and /A exclude each other, but some PDFs have both.
+            if strict:
+                raise OutlineStructureError("Outline node has both /Dest and /A")
+            warnings.warn(
+                f"Outline item {title!r} has both /Dest and /A; /A is ignored",
+                stacklevel=2,
+            )
+            action = None
+            action_ignored = True
         if action is not None and not isinstance(action, Dictionary):
             raise OutlineStructureError(
                 f"Unexpected object type in Outline's /A: {action!r}"
@@ -462,7 +481,7 @@ class OutlineItem:
 
         structure_element = obj.get(Name.SE)
 
-        return cls(
+        item = cls(
             title,
             destination=destination,
             action=action,
@@ -471,6 +490,9 @@ class OutlineItem:
             flags=flags,
             structure_element=structure_element,
         )
+        if action_ignored:
+            item._dest_beside_stored_action = destination
+        return item
 
     def to_dictionary_object(self, pdf: Pdf, create_new: bool = False) -> Dictionary:
         """Create/update a ``Dictionary`` object from this outline node.
@@ -502,7 +524,11 @@ class OutlineItem:
                     **self.page_location_kwargs,
                 )
             obj.Dest = self.destination
-            if Name.A in obj:
+            # Keep a stored /A that was ignored on reading, unless the
+            # destination has since been changed.
+            if Name.A in obj and (
+                create_new or self.destination is not self._dest_beside_stored_action
+            ):
                 del obj.A
         elif self.action is not None:
             obj.A = self.action

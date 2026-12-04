@@ -16,6 +16,15 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.4
+
+- Fixed a `ValueError` when reading an outline (bookmarks) with an item that has
+  both `/Dest` and `/A`, which the PDF specification does not allow. By default,
+  `Pdf.open_outline()` now uses `/Dest`, ignores `/A` with a warning, and keeps
+  the stored `/A` unless the item's destination is changed, since viewers
+  disagree on which entry wins. Passing `strict=True` raises
+  `OutlineStructureError` instead.
+
 ## v10.18.3
 
 - {func}`pikepdf.pdfa.check` now predicts the right stream filters with
