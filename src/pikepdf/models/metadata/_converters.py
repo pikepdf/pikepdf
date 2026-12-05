@@ -81,7 +81,8 @@ def decode_pdf_date(s: str) -> datetime:
     """
     if isinstance(s, String):
         s = str(s)
-    m = _re_pdf_date.fullmatch(s)
+    # Some producers write the terminating null byte of a C string
+    m = _re_pdf_date.fullmatch(s.rstrip('\0'))
     if m is None:
         raise ValueError(f"Date string does not match any known format: {s}")
     tz: timezone | None = None
