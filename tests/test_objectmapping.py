@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
+
 import pytest
 
 import pikepdf
@@ -100,3 +103,49 @@ def test_objectmapping_update(mapping):
     assert mapping['/D'] == 4
     with pytest.raises(TypeError):
         mapping.update([('/E', 1)])
+
+
+_CLEAR_DURING_CONVERSION = """
+import gc, sys
+from pikepdf import Dictionary
+from pikepdf._core import _ObjectMapping
+
+mapping = _ObjectMapping({f'/K{i}': Dictionary(N=i) for i in range(5)})
+
+class Clear:
+    def __init__(self):
+        self.me = self  # a cycle, so only the garbage collector frees it
+    def __del__(self):
+        mapping.clear()  # free the entry that is being converted
+        for i in range(2000):
+            mapping[f'/J{i}'] = Dictionary(Z=i)
+
+it = iter(mapping.values() if sys.argv[1] == 'values' else mapping.items())
+gc.collect()
+gc.disable()
+Clear()
+gc.set_threshold(1)
+gc.enable()
+# Converting the value allocates a Python object, which runs the collector,
+# which runs __del__ while the conversion is under way.
+value = next(it)
+gc.set_threshold(700)
+if sys.argv[1] == 'items':
+    assert value[0] == '/K0', value
+    value = value[1]
+assert value == Dictionary(N=0), value
+"""
+
+
+@pytest.mark.parametrize('view', ['values', 'items'])
+def test_value_survives_mapping_clear_during_conversion(view):
+    # Code that runs while a value is converted to Python (a finalizer, or
+    # another thread while a lock is awaited) may remove the entry, so the
+    # conversion must work from a copy of the value.
+    proc = subprocess.run(
+        [sys.executable, '-c', _CLEAR_DURING_CONVERSION, view],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
