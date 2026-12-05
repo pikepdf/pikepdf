@@ -18,6 +18,8 @@ the architecture notes on thread safety.
 
 ## v10.18.4
 
+- {func}`pikepdf.models.metadata.decode_pdf_date` now reads a date that ends with
+  null bytes, which some producers write. Previously it raised `ValueError`.
 - Fixed a `ValueError` when reading an outline (bookmarks) with an item that has
   both `/Dest` and `/A`, which the PDF specification does not allow. By default,
   `Pdf.open_outline()` now uses `/Dest`, ignores `/A` with a warning, and keeps
