@@ -140,6 +140,29 @@ struct type_caster<QPDFObjectHandle> : public type_caster_base<QPDFObjectHandle>
     NB_INLINE static handle from_cpp(
         T &&value, rv_policy policy, cleanup_list *cleanup) noexcept
     {
+        // A reference may point into a container, such as a std::vector or
+        // std::map that nanobind's bind_vector and bind_map expose. Converting
+        // can run Python code: allocating the result may run the garbage
+        // collector and a finalizer, and waiting for a lock gives up the GIL.
+        // That code may change the container and free the element. So when the
+        // result is to be a copy anyway, copy the handle first, before anything
+        // else runs, and convert the copy.
+        if constexpr (!is_pointer_v<T>) {
+            if (policy == rv_policy::automatic ||
+                policy == rv_policy::automatic_reference || policy == rv_policy::copy ||
+                policy == rv_policy::move) {
+                QPDFObjectHandle copy(std::forward<T>(value));
+                return convert(copy, rv_policy::move, cleanup);
+            }
+        }
+        return convert(std::forward<T>(value), policy, cleanup);
+    }
+
+private:
+    template <typename T>
+    NB_INLINE static handle convert(
+        T &&value, rv_policy policy, cleanup_list *cleanup) noexcept
+    {
         QPDFObjectHandle *src;
         if constexpr (is_pointer_v<T>)
             src = (QPDFObjectHandle *)value;
