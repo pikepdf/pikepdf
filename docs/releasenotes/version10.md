@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.5
+
+- Fixed `RadioButtonOption.checked = False` clearing the whole radio button group
+  when a different option was selected. It now does nothing unless the option is
+  the selected one.
+
 ## v10.18.4
 
 - Fixed a `ValueError` when reading an outline (bookmarks) with an item that has

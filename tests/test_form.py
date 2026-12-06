@@ -139,6 +139,23 @@ def test_radio(form):
         field.options[1].checked = False
 
 
+def test_radio_uncheck_unselected_option_keeps_selection(form):
+    f = Form(form)
+    field = f['Group4']
+    # Allow toggling off, so unchecking is not rejected
+    field._field.obj.Ff = int(field._field.obj.Ff) & ~int(
+        FormFieldFlag.btn_no_toggle_off
+    )
+    assert field.can_toggle_off
+    field.options[1].checked = True
+    field.options[0].checked = False
+    assert field.value == Name('/Choice2')
+    assert field.options[1].checked
+    # Unchecking the selected option still clears the group
+    field.options[1].checked = False
+    assert field.value == Name.Off
+
+
 def test_radio_with_parent(va210966):
     f = Form(va210966)
     field = f['F[0].Page_1[0].RadioButtonList[1]']
