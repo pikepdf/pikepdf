@@ -186,6 +186,34 @@ class TestFontMetricsConversionMode:
             assert type(font.unscaled_char_width('A')) is Decimal
 
 
+class TestCharWidthOutsideWidthsRange:
+    """Codes outside /FirstChar../LastChar use /MissingWidth, not /Widths."""
+
+    @pytest.fixture
+    def font(self):
+        return SimpleFont(
+            pikepdf.Dictionary(
+                Type=Name.Font,
+                Subtype=Name.Type1,
+                BaseFont=Name.Test,
+                Encoding=Name.WinAnsiEncoding,
+                FirstChar=65,
+                LastChar=67,
+                Widths=[600, 700, 800],
+                FontDescriptor=pikepdf.Dictionary(
+                    Ascent=900, Descent=-200, MissingWidth=250
+                ),
+            )
+        )
+
+    @pytest.mark.parametrize('char', ['@', ' ', 'D'])
+    def test_outside_range_uses_missing_width(self, font, char):
+        assert font.unscaled_char_width(char) == 250
+
+    def test_inside_range_uses_widths(self, font):
+        assert [font.unscaled_char_width(c) for c in 'ABC'] == [600, 700, 800]
+
+
 class TestContentStreamBuilder:
     def test_init(self):
         builder = ContentStreamBuilder()

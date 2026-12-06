@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.5
+
+- Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` for a character
+  code below the font's `/FirstChar`. It read `/Widths` from the end of the
+  array, or raised `IndexError`, instead of using `/MissingWidth`.
+
 ## v10.18.4
 
 - Fixed a `ValueError` when reading an outline (bookmarks) with an item that has

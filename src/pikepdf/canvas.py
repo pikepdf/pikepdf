@@ -239,7 +239,7 @@ class SimpleFont(DimensionedFont):
         first_char = self.data.get(Name.FirstChar)
         char_code: int = char - (int(first_char) if first_char is not None else 0)
         width: Decimal
-        if Name.Widths in self.data and len(self.data.Widths) > char_code:
+        if Name.Widths in self.data and 0 <= char_code < len(self.data.Widths):
             width = Decimal(unbox(self.data.Widths[char_code]))
         elif Name.MissingWidth in self.data.FontDescriptor:
             width = Decimal(unbox(self.data.FontDescriptor.MissingWidth))
