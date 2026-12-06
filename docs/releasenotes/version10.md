@@ -16,6 +16,11 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.5
+
+- Fixed 1-bit `/Indexed` images over `/DeviceGray`: pixels that use palette entry 1
+  were extracted as black instead of that gray level.
+
 ## v10.18.4
 
 - Fixed a `ValueError` when reading an outline (bookmarks) with an item that has
