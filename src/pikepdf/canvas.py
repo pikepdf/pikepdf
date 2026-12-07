@@ -154,6 +154,20 @@ class Helvetica(Font):
         )
 
 
+def _number(obj: Any) -> int | Decimal | None:
+    """Return a PDF number as an int or Decimal, or None if it is not a number.
+
+    Works in either conversion mode, and treats a missing value (None) or an
+    object of the wrong type in a malformed font dictionary as absent.
+    """
+    if obj is None:
+        return None
+    value = unbox(obj)
+    if isinstance(value, bool) or not isinstance(value, (int, Decimal)):
+        return None
+    return value
+
+
 class SimpleFont(DimensionedFont):
     """Font implementation designed to work with Type 1 Fonts and TrueType fonts.
 
@@ -185,12 +199,18 @@ class SimpleFont(DimensionedFont):
     @classmethod
     def load(cls, name: Name, resource_dict: Dictionary) -> SimpleFont:
         """Load a font from the specified resource dictionary."""
-        if name not in resource_dict.Font:
+        fonts = resource_dict.get(Name.Font)
+        if not isinstance(fonts, Dictionary):
             raise LookupError(
                 f'Cannot find font information for {name} '
-                f'(Available fonts: {", ".join(resource_dict.Font.keys())})'
+                '(resource dictionary has no /Font dictionary)'
             )
-        font_data = resource_dict.Font[name]
+        if name not in fonts:
+            raise LookupError(
+                f'Cannot find font information for {name} '
+                f'(Available fonts: {", ".join(fonts.keys())})'
+            )
+        font_data = fonts[name]
         if not isinstance(font_data, Dictionary):
             raise TypeError(
                 f'Font data for {name} is not a dictionary, but a {type(font_data)}'
@@ -201,28 +221,34 @@ class SimpleFont(DimensionedFont):
         """Register the font."""
         return pdf.make_indirect(self.data)
 
+    def _descriptor_number(self, key: Name) -> int | Decimal | None:
+        """Return a numeric /FontDescriptor entry, or None if it is unusable.
+
+        The standard 14 fonts may omit /FontDescriptor entirely, so a missing
+        descriptor, a missing key, or a non-numeric value all give None.
+        """
+        descriptor = self.data.get(Name.FontDescriptor)
+        if not isinstance(descriptor, Dictionary):
+            return None
+        return _number(descriptor.get(key))
+
     @property
     def leading(self) -> int | Decimal:
-        """Returns leading for a SimpleFont."""
-        if Name.Leading in self.data.FontDescriptor:
-            # Font metrics are returned as native numbers. In explicit conversion
-            # mode the dictionary hands back a pikepdf.Integer or Real, so unbox
-            # it to the int or Decimal that implicit mode would have given.
-            return cast('int | Decimal', unbox(self.data.FontDescriptor.Leading))
-        else:
-            return 0
+        """Returns leading for a SimpleFont, or 0 if not specified."""
+        leading = self._descriptor_number(Name.Leading)
+        return leading if leading is not None else 0
 
     @property
-    def ascent(self) -> Decimal:
-        """Returns ascent for a SimpleFont."""
-        # Required for all but Type 3 fonts, so should be present
-        return Decimal(unbox(self.data.FontDescriptor.Ascent))
+    def ascent(self) -> Decimal | None:
+        """Returns ascent for a SimpleFont, or None if not specified."""
+        ascent = self._descriptor_number(Name.Ascent)
+        return Decimal(ascent) if ascent is not None else None
 
     @property
-    def descent(self) -> Decimal:
-        """Returns descent for a SimpleFont."""
-        # Required for all but Type 3 fonts, so should be present
-        return Decimal(unbox(self.data.FontDescriptor.Descent))
+    def descent(self) -> Decimal | None:
+        """Returns descent for a SimpleFont, or None if not specified."""
+        descent = self._descriptor_number(Name.Descent)
+        return Decimal(descent) if descent is not None else None
 
     def unscaled_char_width(self, char: int | bytes | str) -> Decimal:
         """Get the (unscaled) width of the character, in glyph-space units.
@@ -236,16 +262,28 @@ class SimpleFont(DimensionedFont):
         if isinstance(char, (bytes, bytearray, memoryview)):
             # Simple fonts always use single-byte encodings, so this is safe
             char = int(char[0])
-        first_char = self.data.get(Name.FirstChar)
-        char_code: int = char - (int(first_char) if first_char is not None else 0)
-        width: Decimal
-        if Name.Widths in self.data and 0 <= char_code < len(self.data.Widths):
-            width = Decimal(unbox(self.data.Widths[char_code]))
-        elif Name.MissingWidth in self.data.FontDescriptor:
-            width = Decimal(unbox(self.data.FontDescriptor.MissingWidth))
-        else:
-            width = Decimal(0)
-        return width
+        width = self._widths_entry(char)
+        if width is None:
+            width = self._descriptor_number(Name.MissingWidth)
+        return Decimal(width) if width is not None else Decimal(0)
+
+    def _widths_entry(self, char: int) -> int | Decimal | None:
+        """Return /Widths entry for char, or None if char is not covered by it."""
+        widths = self.data.get(Name.Widths)
+        if not isinstance(widths, Array):
+            return None
+        first_char: int | Decimal | None = 0
+        if Name.FirstChar in self.data:
+            first_char = _number(self.data.FirstChar)
+        if not isinstance(first_char, int):
+            return None
+        last_char = _number(self.data.get(Name.LastChar))
+        if isinstance(last_char, int) and char > last_char:
+            return None
+        index = char - first_char
+        if not 0 <= index < len(widths):
+            return None
+        return _number(widths[index])
 
     def convert_width(
         self, width: int | Decimal, fontsize: int | Decimal = 1
@@ -404,9 +442,10 @@ def _parse_differences_map(diffmap: Array) -> Iterator[tuple[int, Name]]:
         if isinstance(value, Name):
             yield counter, value
             counter += 1
+        elif isinstance(code := _number(value), int):
+            counter = code
         else:
-            # An index
-            counter = int(value)
+            log.warning(f"Skipping invalid entry in Differences map: {value!r}")
 
 
 # pdfminer.six has a some closely related code:

@@ -213,6 +213,115 @@ class TestCharWidthOutsideWidthsRange:
     def test_inside_range_uses_widths(self, font):
         assert [font.unscaled_char_width(c) for c in 'ABC'] == [600, 700, 800]
 
+    @pytest.mark.parametrize('char', [64, b'@', 68, b'D'])
+    def test_outside_range_int_and_bytes(self, font, char):
+        assert font.unscaled_char_width(char) == 250
+
+    def test_widths_longer_than_last_char(self, font):
+        font.data.Widths = [600, 700, 800, 900]
+        assert font.unscaled_char_width('D') == 250
+
+    def test_no_missing_width_is_zero(self, font):
+        del font.data.FontDescriptor.MissingWidth
+        assert font.unscaled_char_width(64) == 0
+        assert font.unscaled_char_width('A') == 600
+
+
+def _bare_font(**kwargs):
+    entries = dict(
+        Type=Name.Font,
+        Subtype=Name.Type1,
+        BaseFont=Name.Helvetica,
+        Encoding=Name.WinAnsiEncoding,
+    )
+    return SimpleFont(pikepdf.Dictionary(**(entries | kwargs)))
+
+
+@pytest.mark.parametrize('mode', ['implicit', 'explicit'])
+class TestMalformedFontDictionary:
+    """Missing or wrongly typed font entries fall back instead of raising."""
+
+    @pytest.fixture(autouse=True)
+    def _conversion_mode(self, mode):
+        ctx = (
+            pikepdf.explicit_conversion()
+            if mode == 'explicit'
+            else pikepdf.implicit_conversion()
+        )
+        with ctx:
+            yield
+
+    def test_no_font_descriptor(self):
+        font = _bare_font()
+        assert font.unscaled_char_width('A') == 0
+        assert font.leading == 0
+        assert font.ascent is None
+        assert font.descent is None
+
+    def test_no_font_descriptor_outside_widths(self):
+        font = _bare_font(FirstChar=65, LastChar=65, Widths=[600])
+        assert font.unscaled_char_width('A') == 600
+        assert font.unscaled_char_width('@') == 0
+
+    def test_font_descriptor_not_a_dictionary(self):
+        font = _bare_font(FontDescriptor=Name.Bogus)
+        assert font.unscaled_char_width('A') == 0
+        assert font.leading == 0
+        assert font.ascent is None
+
+    def test_font_descriptor_non_numeric_entries(self):
+        font = _bare_font(
+            FontDescriptor=pikepdf.Dictionary(
+                Ascent=Name.X, Descent='y', Leading=Name.Z, MissingWidth=Name.W
+            )
+        )
+        assert font.ascent is None
+        assert font.descent is None
+        assert font.leading == 0
+        assert font.unscaled_char_width('A') == 0
+
+    def test_widths_not_an_array(self):
+        font = _bare_font(
+            FirstChar=65,
+            Widths=Name.Bogus,
+            FontDescriptor=pikepdf.Dictionary(MissingWidth=250),
+        )
+        assert font.unscaled_char_width('A') == 250
+
+    def test_widths_entry_non_numeric(self):
+        font = _bare_font(
+            FirstChar=65,
+            Widths=[Name.X, 700],
+            FontDescriptor=pikepdf.Dictionary(MissingWidth=250),
+        )
+        assert font.unscaled_char_width('A') == 250
+        assert font.unscaled_char_width('B') == 700
+
+    def test_first_char_non_numeric(self):
+        font = _bare_font(
+            FirstChar=Name.X,
+            Widths=[600],
+            FontDescriptor=pikepdf.Dictionary(MissingWidth=250),
+        )
+        assert font.unscaled_char_width('A') == 250
+
+    def test_load_without_font_resources(self):
+        with pytest.raises(LookupError):
+            SimpleFont.load(Name.F1, pikepdf.Dictionary())
+
+    def test_load_font_resources_not_a_dictionary(self):
+        with pytest.raises(LookupError):
+            SimpleFont.load(Name.F1, pikepdf.Dictionary(Font=Name.Bogus))
+
+    def test_differences_map_skips_bad_entries(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                Differences=[65, Name.B, 'junk', Name.C, 1.5, Name.D]
+            )
+        )
+        # 'junk' and 1.5 are neither a code nor a glyph name; skip them
+        assert font.encode('BCD') == b'ABC'
+
 
 class TestContentStreamBuilder:
     def test_init(self):

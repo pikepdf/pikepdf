@@ -20,7 +20,14 @@ the architecture notes on thread safety.
 
 - Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` for a character
   code below the font's `/FirstChar`. It read `/Widths` from the end of the
-  array, or raised `IndexError`, instead of using `/MissingWidth`.
+  array, or raised `IndexError`, instead of using `/MissingWidth`. Codes above
+  `/LastChar` also use `/MissingWidth` now, even if `/Widths` is too long.
+- {class}`pikepdf.canvas.SimpleFont` no longer raises `AttributeError` for a font
+  without a `/FontDescriptor`, such as a standard 14 font. This could stop a form
+  field's appearance stream from being generated. `ascent` and `descent` return
+  `None` when not specified, `leading` returns 0, and character widths fall back
+  to 0. Malformed `/Widths`, `/FirstChar`, `/Differences` and `/Font` resource
+  entries are also handled instead of raising.
 
 ## v10.18.4
 
