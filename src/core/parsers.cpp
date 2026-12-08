@@ -797,7 +797,8 @@ struct type_caster<EncodedOperands> {
 
 void init_parsers(py::module_ &m)
 {
-    locked_class_<ContentChecker>(m, "_ContentChecker")
+    locked_class_<ContentChecker>(
+        m, "_ContentChecker", py::type_slots(pikepdf_gc_slots))
         .def_init(
             [](py::dict operators,
                 py::dict handlers,

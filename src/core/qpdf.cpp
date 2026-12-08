@@ -720,7 +720,7 @@ void init_qpdf(py::module_ &m)
         .value("inline", qpdf_json_stream_data_e::qpdf_sj_inline)
         .value("file", qpdf_json_stream_data_e::qpdf_sj_file);
 
-    locked_class_<QPDFXRefEntry>(m, "XrefEntry")
+    locked_class_<QPDFXRefEntry>(m, "XrefEntry", py::type_slots(pikepdf_gc_slots))
         .def_prop_ro("type", &QPDFXRefEntry::getType)
         .def_prop_ro("offset",
             [](QPDFXRefEntry &e) -> py::object {
@@ -755,7 +755,7 @@ void init_qpdf(py::module_ &m)
             }
         });
 
-    locked_class_<OwnerLock>(m, "_OwnerLock")
+    locked_class_<OwnerLock>(m, "_OwnerLock", py::type_slots(pikepdf_gc_slots))
         .def_init([](py::iterable items) { return OwnerLock(items); })
         .def("__enter__", &OwnerLock::enter)
         .def(

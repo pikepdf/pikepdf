@@ -70,3 +70,24 @@ def test_object_creation_does_not_leak():
             "del m, pdf"
         )
     )
+
+
+def test_core_types_take_part_in_cyclic_gc():
+    """Every class bound in _core must be registered with pikepdf_gc_slots.
+
+    Without Py_TPFLAGS_HAVE_GC the cyclic garbage collector cannot break the
+    type -> method descriptor -> type cycle at shutdown, and nanobind reports
+    the type as leaked.
+    """
+    import inspect
+
+    import pikepdf._core
+
+    without_gc = sorted(
+        name
+        for name, cls in inspect.getmembers(pikepdf._core, inspect.isclass)
+        if cls.__module__.startswith('pikepdf')
+        and not issubclass(cls, BaseException)
+        and not cls.__flags__ & (1 << 14)  # Py_TPFLAGS_HAVE_GC
+    )
+    assert without_gc == []

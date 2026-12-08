@@ -115,7 +115,8 @@ void init_object_list(py::module_ &m)
              "__iter__"})
         py::delattr(objectlist, method);
 
-    py::class_<ObjectListIterator>(m, "_ObjectListIterator")
+    py::class_<ObjectListIterator>(
+        m, "_ObjectListIterator", py::type_slots(pikepdf_gc_slots))
         .def("__iter__", [](py::handle self) { return self; })
         .def("__next__", [](ObjectListIterator &it) -> QPDFObjectHandle {
             py::ft_object_guard guard(it.owner);

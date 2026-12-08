@@ -44,6 +44,7 @@ has started to shut down.
   `tests/test_import_leaks.py` catches this.
 - Register every bound class with `py::type_slots(pikepdf_gc_slots)`, so
   Python's cyclic GC can break type-level reference cycles at shutdown.
+  `tests/test_import_leaks.py` checks this.
 
 ## Converting to Python runs Python code
 
