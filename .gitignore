@@ -44,5 +44,6 @@ unpacked/
 /tmp_rpms/
 *.dll
 /issuepdf
-CLAUDE.md
-.claude
+CLAUDE.local.md
+.claude/*
+!.claude/rules/
