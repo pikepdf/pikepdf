@@ -17,7 +17,7 @@
 class PyParserCallbacks : public QPDFObjectHandle::ParserCallbacks {
 public:
     NB_TRAMPOLINE(QPDFObjectHandle::ParserCallbacks, 2);
-    virtual ~PyParserCallbacks() = default;
+    ~PyParserCallbacks() override = default;
 
     void handleObject(QPDFObjectHandle obj, size_t offset, size_t length) override;
     void handleEOF() override;

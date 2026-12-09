@@ -36,6 +36,13 @@ drops your C++ changes, so tests run against the previous binary. `uv pip`
 - For free-threading, global variables in C++ need atomic declarations such as
   `constinit std::atomic<T>` and accessor functions.
 
+## Recursion
+
+PDF objects, and objects built in Python one level at a time, can nest
+arbitrarily deep. Bound every recursive function with a `StackGuard` (which
+raises `RecursionError`) or a depth limit. clang-tidy's `misc-no-recursion`
+flags each one; mark it `NOLINTNEXTLINE(misc-no-recursion)` and name the bound.
+
 ## Docstrings
 
 Docstrings for C++ bindings go in the `src/pikepdf/_core/*.pyi` stubs, never in

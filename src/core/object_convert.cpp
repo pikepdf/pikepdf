@@ -20,6 +20,7 @@
 #include <qpdf/QPDFWriter.hh>
 #include <qpdf/Types.h>
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 std::map<std::string, QPDFObjectHandle> dict_builder(const py::dict dict)
 {
     StackGuard sg(" dict_builder");
@@ -31,6 +32,7 @@ std::map<std::string, QPDFObjectHandle> dict_builder(const py::dict dict)
     return result;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 std::vector<QPDFObjectHandle> array_builder(const py::iterable iter)
 {
     StackGuard sg(" array_builder");
@@ -94,6 +96,7 @@ long long pdf_integer_from_pylong(const py::handle handle)
     return value;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard in the builders
 QPDFObjectHandle objecthandle_encode(const py::handle handle)
 {
     if (handle.is_none())

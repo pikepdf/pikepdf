@@ -121,7 +121,7 @@ static std::optional<long long> try_as_int(QPDFObjectHandle &h, bool coerce)
         auto text = trimmed(h.getUTF8Value());
         // Integer text is converted exactly; anything else goes through double.
         if (auto exact = parse_ll(text))
-            return *exact;
+            return exact;
         auto value = parse_double(text);
         if (!value)
             return std::nullopt;

@@ -317,9 +317,9 @@ class PikeProgressReporter : public QPDFWriter::ProgressReporter {
 public:
     PikeProgressReporter(py::object callback) { callback_ = callback; }
 
-    virtual ~PikeProgressReporter() = default;
+    ~PikeProgressReporter() override = default;
 
-    virtual void reportProgress(int percent) override
+    void reportProgress(int percent) override
     {
         py::gil_scoped_acquire acquire;
         callback_(percent);
@@ -525,6 +525,7 @@ pdf_version_extension get_version_extension(py::object ver_ext)
 // beneath each, and return the count. qpdf repairs a damaged page tree when it
 // loads it and keeps /Count right as pages are added or removed, but does not
 // correct a /Count that was already wrong, which leaves an invalid page tree.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit max_depth
 static long long fix_page_tree_counts(
     QPDFObjectHandle node, QPDFObjGen::set &visited, int depth = 0)
 {

@@ -166,6 +166,7 @@ std::string preview_stream_data(QPDFObjectHandle h, uint recursion_depth)
     return s;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 static void objecthandle_repr_inner(std::string &out, // accumulates the result
     QPDFObjectHandle h,
     uint recursion_depth,

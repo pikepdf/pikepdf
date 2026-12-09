@@ -113,6 +113,8 @@ public:
     {
         if (error_)
             std::rethrow_exception(error_);
+        if (!page_)
+            throw std::logic_error("PageArgument holds no page");
         return *page_;
     }
 

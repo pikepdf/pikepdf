@@ -26,8 +26,10 @@ void PyParserCallbacks::handleEOF()
     NB_OVERRIDE_PURE_NAME("handle_eof", handleEOF);
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 void check_operand(QPDFObjectHandle obj)
 {
+    StackGuard sg(" check_operand");
     switch (obj.getTypeCode()) {
     case qpdf_object_type_e::ot_null:
     case qpdf_object_type_e::ot_boolean:
@@ -266,6 +268,9 @@ py::bytes unparse_content_stream(py::iterable contentstream)
     const bool keep_lock =
         PyList_Check(contentstream.ptr()) || PyTuple_Check(contentstream.ptr());
     struct ReleaseAtEnd {
+        ReleaseAtEnd(InstructionOwnerLock &lock, bool keep) : lock(lock), keep(keep) {}
+        ReleaseAtEnd(const ReleaseAtEnd &) = delete;
+        ReleaseAtEnd &operator=(const ReleaseAtEnd &) = delete;
         InstructionOwnerLock &lock;
         bool keep;
         ~ReleaseAtEnd()
@@ -404,6 +409,7 @@ struct OperandLimits {
         return true;
     }
 
+    // NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit max_nesting
     bool within(QPDFObjectHandle &obj, int depth) const
     {
         if (depth > max_nesting)

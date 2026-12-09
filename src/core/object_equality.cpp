@@ -55,6 +55,7 @@ static bool first_visit(
     return visited.emplace(self.getObj().get(), other.getObj().get()).second;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 static bool objecthandle_equal_inner(
     QPDFObjectHandle self, QPDFObjectHandle other, VisitedPairs &visited)
 {

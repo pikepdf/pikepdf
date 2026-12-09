@@ -163,6 +163,8 @@ public:
         errno = val;
     }
     ~TemporaryErrnoChange() { errno = stored; }
+    TemporaryErrnoChange(const TemporaryErrnoChange &) = delete;
+    TemporaryErrnoChange &operator=(const TemporaryErrnoChange &) = delete;
 
 private:
     int stored;

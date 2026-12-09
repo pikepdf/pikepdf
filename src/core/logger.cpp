@@ -16,7 +16,7 @@ public:
         logger_ = logger;
     }
 
-    virtual ~Pl_PythonLogger() = default;
+    ~Pl_PythonLogger() override = default;
     Pl_PythonLogger(const Pl_PythonLogger &) = delete;
     Pl_PythonLogger &operator=(const Pl_PythonLogger &) = delete;
     Pl_PythonLogger(Pl_PythonLogger &&) = delete;

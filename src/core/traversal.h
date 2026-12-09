@@ -40,6 +40,7 @@ public:
         : objects_(identities.begin(), identities.end())
     {
     }
+    ~ObjectSet() = default;
     ObjectSet(const ObjectSet &) = delete;
     ObjectSet &operator=(const ObjectSet &) = delete;
 
@@ -100,6 +101,7 @@ struct ContentScope {
 class ContentScopeWalk {
 public:
     ContentScopeWalk() = default;
+    ~ContentScopeWalk() = default;
     ContentScopeWalk(const ContentScopeWalk &) = delete;
     ContentScopeWalk &operator=(const ContentScopeWalk &) = delete;
 

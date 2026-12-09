@@ -28,6 +28,9 @@ the architecture notes on thread safety.
   `None` when not specified, `leading` returns 0, and character widths fall back
   to 0. Malformed `/Widths`, `/FirstChar`, `/Differences` and `/Font` resource
   entries are also handled instead of raising.
+- {class}`pikepdf.ContentStreamInstruction` now raises `RecursionError` for a
+  deeply nested operand instead of crashing the interpreter. Such an operand
+  can be built in Python one level at a time.
 
 ## v10.18.4
 

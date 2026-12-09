@@ -3,13 +3,57 @@
 #
 # Run with `make tidy`. CI runs the same target and fails on any warning.
 #
+# The checks were chosen for signal: each either found a bug here or guards a
+# class of bug pikepdf has had. Checks that fire mostly on deliberate code are
+# left out; see the notes below.
+#
 # bugprone-exception-escape: a destructor or noexcept function that lets an
 # exception escape calls std::terminate. Destructors that call into Python are
 # the usual way this happens (issue #732). The check sees only code whose body
 # is visible in the translation unit: nanobind's header-only API is covered,
 # compiled qpdf functions are assumed not to throw.
+#
+# misc-no-recursion: a PDF can nest objects arbitrarily deep, and so can
+# Python code, one level at a time. Each recursive function must be bounded by
+# a StackGuard or a depth limit; mark it NOLINT(misc-no-recursion) saying which.
+#
+# cppcoreguidelines-special-member-functions: a guard class whose destructor
+# releases something must not be copyable, or the copy releases it twice.
+#
+# modernize-use-override: a qpdf virtual whose signature changes would
+# otherwise leave our function silently not overriding it.
+#
+# Left out:
+# - performance-unnecessary-copy-initialization, performance-for-range-copy:
+#   pikepdf copies QPDFObjectHandles and containers on purpose before running
+#   anything that may call Python (see the QPDFObjectHandle type caster).
+# - bugprone-empty-catch: destructors end in an empty catch (...) on purpose.
+# - bugprone-narrowing-conversions, bugprone-easily-swappable-parameters,
+#   bugprone-implicit-widening-of-multiplication-result,
+#   bugprone-exception-copy-constructor-throws, performance-enum-size,
+#   performance-unnecessary-value-param, performance-inefficient-vector-operation:
+#   noise in this code base.
 Checks: >
   -*,
-  bugprone-exception-escape
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-empty-catch,
+  -bugprone-exception-copy-constructor-throws,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-special-member-functions,
+  misc-definitions-in-headers,
+  misc-no-recursion,
+  modernize-use-override,
+  performance-*,
+  -performance-enum-size,
+  -performance-for-range-copy,
+  -performance-inefficient-vector-operation,
+  -performance-unnecessary-copy-initialization,
+  -performance-unnecessary-value-param
+CheckOptions:
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/src/core/.*'

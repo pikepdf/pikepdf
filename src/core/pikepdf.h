@@ -39,6 +39,8 @@ namespace py = nanobind;
 // GC traversal slots for all nanobind-bound types. Enables Py_TPFLAGS_HAVE_GC
 // so Python's cyclic GC can break type-level reference cycles (type -> method
 // descriptors -> type) at shutdown. See nanobind refleaks docs.
+// Constant initialization; nothing here can throw.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization)
 inline PyType_Slot pikepdf_gc_slots[] = {
     {Py_tp_traverse,
         (void *)+[](PyObject *self, visitproc visit, void *arg) -> int {

@@ -69,7 +69,7 @@ public:
             false // own_memory=false
         );
     }
-    virtual ~MmapInputSource()
+    ~MmapInputSource() override
     {
         py::gil_scoped_acquire acquire;
         // A Pdf may be deallocated while a Python exception is still propagating
@@ -161,7 +161,7 @@ private:
     py::object stream_;
     bool close_stream_;
     py::object mmap_;
-    Py_buffer pybuf_;
+    Py_buffer pybuf_{};
     bool pybuf_valid_ = false;
     std::unique_ptr<BufferInputSource> bis_;
 };

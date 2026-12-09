@@ -58,6 +58,7 @@ static QPDFObjectHandle adopt_into_impl(QPDF *owner,
 // protected by unowned_mutex() instead, so that is taken first: a thread that
 // sees the container unowned must not use it while this one is still working
 // on it.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit ADOPT_MAX_DEPTH
 static void disconnect_owner_impl(
     QPDFObjectHandle h, QPDF *owner, int depth, UnownedLockHold &unowned)
 {
@@ -131,6 +132,7 @@ QPDF *live_owner(QPDFObjectHandle &h)
 // Adopt the direct children of a container in place: a child that is a scalar
 // is replaced by an adopted copy of itself, and a child container is tagged
 // and recursed into.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit ADOPT_MAX_DEPTH
 static void adopt_children_impl(QPDF *owner,
     QpdfEntry *entry,
     QPDFObjectHandle container,
@@ -173,6 +175,7 @@ static void adopt_children_impl(QPDF *owner,
     }
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit ADOPT_MAX_DEPTH
 static QPDFObjectHandle adopt_into_impl(QPDF *owner,
     QpdfEntry *entry,
     QPDFObjectHandle value,
@@ -230,6 +233,7 @@ static QPDFObjectHandle adopt_into_impl(QPDF *owner,
 // stops at an indirect object, and at a container `target` already owns, whose
 // children were checked when it was inserted. A container built in Python can
 // contain itself, so each one is visited once.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit ADOPT_MAX_DEPTH
 static bool find_foreign_impl(QPDF *target,
     QPDFObjectHandle value,
     std::string &path,
