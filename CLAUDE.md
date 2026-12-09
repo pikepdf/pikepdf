@@ -6,7 +6,7 @@ pikepdf is a Python library for reading and writing PDF files, built on top of
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers development setup,
 building, testing, linting, and how to submit issues and pull requests,
 including our expectations for AI-assisted contributions. Topic-specific rules
-live in `.claude/rules/` and load when you work on matching files.
+live in `.claude/rules/`.
 
 ## Build and test
 
@@ -23,8 +23,8 @@ verify the rebuild took effect.
 2. **Python layer** (`src/pikepdf/`): high-level Pythonic API that wraps and
    extends `_core`
 
-Prefer implementing features in Python unless qpdf provides them or it's a hot
-path that could benefit from C++.
+Higher-level features get implemented in Python; lower-level in C++. Use qpdf
+features when we can.
 
 We support free-threaded Python and the stable ABI (abi3).
 
@@ -46,4 +46,4 @@ reasonable, but say so rather than claiming the spec requires it.
 
 ## Git
 
-- Don't commit planning docs (e.g. `docs/superpowers`) unless directed.
+- Don't commit planning docs unless directed.
