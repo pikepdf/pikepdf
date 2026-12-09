@@ -27,8 +27,9 @@ class MatrixStack:
     """Tracks the CTM (current transformation matrix) in a PDF content stream.
 
     The CTM starts as the initial matrix and can be changed via the 'cm'
-    (concatenate matrix) operator --> CTM = CTM x CM (with CTM and CM
-    being 3x3 matrixes). Initial matrix is the identity matrix unless overridden.
+    (concatenate matrix) operator --> CTM = CM x CTM (with CTM and CM
+    being 3x3 matrixes, as in the PDF specification). Initial matrix is the
+    identity matrix unless overridden.
 
     Furthermore can the CTM be stored to the stack via the 'q' operator.
     This save the CTM and subsequent 'cm' operators change a copy of that CTM
@@ -73,11 +74,14 @@ class MatrixStack:
             self._stack.pop()
 
     def multiply(self, matrix: Matrix) -> None:
-        """Multiplies the CTM with `matrix`. The result is not returned."""
+        """Concatenates `matrix` to the CTM. The result is not returned.
+
+        As for the ``cm`` operator, `matrix` is premultiplied: CTM = matrix x CTM.
+        """
         if self._stack[-1] is None:
             return
         else:
-            self._stack[-1] = self._stack[-1] @ matrix
+            self._stack[-1] = matrix @ self._stack[-1]
 
     def invalidate_current_transformation_matrix(self) -> None:
         """Registers the occurence of an invalid CM.

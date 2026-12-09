@@ -28,6 +28,11 @@ the architecture notes on thread safety.
   `None` when not specified, `leading` returns 0, and character widths fall back
   to 0. Malformed `/Widths`, `/FirstChar`, `/Differences` and `/Font` resource
   entries are also handled instead of raising.
+- Fixed {func}`pikepdf.get_objects_with_ctm`, which concatenated each `cm`
+  matrix in the wrong order. A translation followed by a scale, or an initial
+  matrix combined with a `cm`, gave the wrong position for drawn objects. The `cm` matrix now
+  premultiplies the current transformation matrix, as the PDF specification
+  requires.
 
 ## v10.18.4
 
