@@ -654,14 +654,15 @@ class ChoiceField(_FieldWrapper):
         if not self.allow_edit:
             # Prevent setting a value not in the option list, unless the field is
             # editable
+            # As in `options`, a missing or malformed /Opt means no options.
             okay = False
-            for index, opt in enumerate(self._field.obj.Opt):
+            for index, opt in enumerate(self._field.obj.get_list('/Opt', [])):
                 option = ChoiceFieldOption(self, cast('String | Array', opt), index)
                 if option.export_value == value:
                     okay = True
                     break
             if not okay:
-                raise ValueError("Not a valid option for this choice field:", value)
+                raise ValueError(f"Not a valid option for this choice field: {value!r}")
         # None is not accepted by set_value and raises TypeError
         self._field.set_value(value, self._form.generate_appearances is None)  # type: ignore[arg-type]
         # Generate appearance streams if requested.
