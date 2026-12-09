@@ -86,6 +86,16 @@ uv run prek install
 
 Run everything manually with `uv run prek run --all-files`.
 
+C++ changes are also checked with clang-tidy, using the checks in
+`.clang-tidy`. CI runs it on every pull request; to run it locally:
+
+```bash
+make tidy
+```
+
+It configures CMake to produce a compile database (nothing is compiled) and
+needs the same qpdf headers as a normal build.
+
 ## Architecture notes
 
 pikepdf has two layers:

@@ -14,7 +14,10 @@ has started to shut down.
 
 - A destructor must never let an exception escape: that calls
   `std::terminate`. A destructor that calls into Python wraps the call in
-  `try { ... } catch (...) {}`.
+  `try { ... } catch (...) {}`. The same goes for `noexcept` functions such as
+  type casters. `make tidy` (clang-tidy's `bugprone-exception-escape`, also
+  run in CI) catches escapes it can see; it cannot see into compiled qpdf
+  functions.
 - Acquire the GIL (`py::gil_scoped_acquire`) before touching any `py::object`
   in a destructor.
 - Declare `py::error_scope` at function scope before calling into Python. The

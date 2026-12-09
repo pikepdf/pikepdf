@@ -556,12 +556,18 @@ public:
     explicit QpdfLockGuard(QPDF *q) { acquire(q, true); }
 
     // For code that cannot throw: waits without checking for a deadlock.
+    //
+    // The std::nothrow_t constructors pass check=false, and DeadlockError is
+    // thrown only when check is true. clang-tidy follows the call without
+    // seeing the value of check, so it reports an exception that cannot occur.
+    // NOLINTNEXTLINE(bugprone-exception-escape)
     QpdfLockGuard(QPDF *q, std::nothrow_t) noexcept { acquire(q, false); }
 
     // Lock what h needs, checking afterwards that h's owner did not change
     // while this thread waited.
     explicit QpdfLockGuard(QPDFObjectHandle const &h) { acquire_for(h, true); }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): check=false, see above
     QpdfLockGuard(QPDFObjectHandle const &h, std::nothrow_t) noexcept
     {
         acquire_for(h, false);
@@ -576,6 +582,7 @@ public:
     struct AfterUnowned {};
     QpdfLockGuard(QPDF *q, AfterUnowned) { acquire_after_unowned(q, true); }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): check=false, see above
     QpdfLockGuard(QPDF *q, AfterUnowned, std::nothrow_t) noexcept
     {
         acquire_after_unowned(q, false);
