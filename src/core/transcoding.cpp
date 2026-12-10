@@ -34,7 +34,7 @@ public:
     Py_ssize_t size() const { return buf_.len; }
 
 private:
-    Py_buffer buf_;
+    Py_buffer buf_{};
     bool acquired_;
 };
 

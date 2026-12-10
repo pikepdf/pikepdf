@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 James R. Barlow
+# SPDX-License-Identifier: MPL-2.0
+
+name: clang-tidy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "src/core/**"
+      - ".clang-tidy"
+      - "CMakeLists.txt"
+      - "Makefile"
+      - "pyproject.toml"
+      - ".github/workflows/clang-tidy.yml"
+
+# Runs `make tidy`, which fails on any warning from the checks in .clang-tidy.
+# clang-tidy needs only a compile database and the headers, so this job
+# configures CMake against qpdf's release source tree and compiles nothing.
+
+jobs:
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install UV
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+      - name: Install dev dependencies (skip building the C extension)
+        run: uv sync --no-install-project --group dev
+
+      - name: Read environment from pyproject.toml
+        run: uv run --no-sync python build-scripts/environ-from-pyproject.py >> "$GITHUB_ENV"
+
+      - name: Download qpdf source for its headers
+        run: |
+          bash build-scripts/posix-download-qpdf.bash "$QPDF_VERSION"
+          echo "QPDF_SOURCE_TREE=$GITHUB_WORKSPACE/qpdf" >> "$GITHUB_ENV"
+
+      - name: Run clang-tidy
+        run: make tidy

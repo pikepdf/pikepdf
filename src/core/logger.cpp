@@ -5,6 +5,8 @@
 #include <qpdf/Pl_Discard.hh>
 #include <qpdf/QPDFLogger.hh>
 
+namespace {
+
 // Pipeline to relay qpdf log messages to Python logging module
 // This is a sink - cannot pass to other pipeline objects
 class Pl_PythonLogger : public Pipeline {
@@ -16,7 +18,7 @@ public:
         logger_ = logger;
     }
 
-    virtual ~Pl_PythonLogger() = default;
+    ~Pl_PythonLogger() override = default;
     Pl_PythonLogger(const Pl_PythonLogger &) = delete;
     Pl_PythonLogger &operator=(const Pl_PythonLogger &) = delete;
     Pl_PythonLogger(Pl_PythonLogger &&) = delete;
@@ -31,6 +33,8 @@ private:
     py::object logger_;
     const char *level_;
 };
+
+} // namespace
 
 void Pl_PythonLogger::write(const unsigned char *buf, size_t len)
 {

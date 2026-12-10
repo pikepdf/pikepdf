@@ -285,6 +285,7 @@ quote-style = "preserve"
 [dependency-groups]
 dev = [
   "clang-format==22.1.5",
+  "clang-tidy==22.1.8",
   "cyclopts",
   "mypy",
   "prek",

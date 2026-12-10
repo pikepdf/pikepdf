@@ -13,10 +13,12 @@
 #include <qpdf/QPDFObjectHandle.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
 
+namespace {
+
 class TokenFilter : public QPDFObjectHandle::TokenFilter {
 public:
     using QPDFObjectHandle::TokenFilter::TokenFilter;
-    virtual ~TokenFilter() = default;
+    ~TokenFilter() override = default;
     using Token = QPDFTokenizer::Token;
 
     void handleToken(Token const &token) override
@@ -52,6 +54,8 @@ public:
         NB_OVERRIDE_PURE(handle_token, token);
     }
 };
+
+} // namespace
 
 // A token is a value: its type and the bytes it was read from.
 template <>
@@ -101,6 +105,8 @@ void init_tokenfilter(py::module_ &m)
 
     // LockOwner for the token filter classes is declared in parsers.h, where
     // the bindings of Page that take a token filter can see it too.
+    // Registers the class with the module; nothing needs to hold on to it.
+    // NOLINTNEXTLINE(bugprone-unused-raii)
     locked_class_<QPDFObjectHandle::TokenFilter>(
         m, "_QPDFTokenFilter", py::type_slots(pikepdf_gc_slots));
 

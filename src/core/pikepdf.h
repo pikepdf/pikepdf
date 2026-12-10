@@ -39,6 +39,8 @@ namespace py = nanobind;
 // GC traversal slots for all nanobind-bound types. Enables Py_TPFLAGS_HAVE_GC
 // so Python's cyclic GC can break type-level reference cycles (type -> method
 // descriptors -> type) at shutdown. See nanobind refleaks docs.
+// Constant initialization; nothing here can throw.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization)
 inline PyType_Slot pikepdf_gc_slots[] = {
     {Py_tp_traverse,
         (void *)+[](PyObject *self, visitproc visit, void *arg) -> int {
@@ -196,7 +198,10 @@ private:
             case qpdf_object_type_e::ot_null:
                 return handle(Py_None).inc_ref();
             case qpdf_object_type_e::ot_integer:
-                return nanobind::int_(src->getIntValue()).release();
+                // Not py::int_, which throws if allocation fails; this
+                // function is noexcept. A null result with the Python error
+                // set is how a caster reports failure.
+                return handle(PyLong_FromLongLong(src->getIntValue()));
             case qpdf_object_type_e::ot_boolean:
                 return nanobind::bool_(src->getBoolValue()).release();
             case qpdf_object_type_e::ot_real:

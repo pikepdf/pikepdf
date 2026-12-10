@@ -48,6 +48,9 @@ private:
 // atomic, so advancing the iterator reads no Pdf and needs no lock, even when
 // threads share one iterator. The iterator shares ownership of the Pdf, as the
 // PageList does, so that the pages it has yet to yield keep their owner.
+// The copy constructor exists only because std::atomic cannot be copied; a move
+// falls back to it.
+// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions)
 class PageListIterator { // LCOV_EXCL_LINE
 public:
     PageListIterator(PageList &pl, size_t index)

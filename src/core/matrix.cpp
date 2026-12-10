@@ -14,7 +14,7 @@
 
 constexpr double pi = 3.14159265358979323846;
 
-QPDFMatrix matrix_from_tuple(const py::tuple &t)
+static QPDFMatrix matrix_from_tuple(const py::tuple &t)
 {
     if (t.size() != 6) {
         throw py::value_error("tuple must have 6 elements");
@@ -27,7 +27,7 @@ QPDFMatrix matrix_from_tuple(const py::tuple &t)
         py::cast<double>(t[5]));
 }
 
-py::tuple tuple_from_matrix(const QPDFMatrix &m)
+static py::tuple tuple_from_matrix(const QPDFMatrix &m)
 {
     return py::make_tuple(m.a, m.b, m.c, m.d, m.e, m.f);
 }

@@ -75,7 +75,7 @@ public:
         if (!py::cast<bool>(stream_.attr("seekable")()))
             throw py::value_error("not seekable");
     }
-    virtual ~PythonStreamInputSource()
+    ~PythonStreamInputSource() override
     {
         if (!close_)
             return;
@@ -197,7 +197,7 @@ public:
         : stream_(stream), fd_(fd), name_(name), buffer_(new char[buffer_size])
     {
     }
-    virtual ~FdInputSource() { close_owned_stream(stream_); }
+    ~FdInputSource() override { close_owned_stream(stream_); }
     FdInputSource(const FdInputSource &) = delete;
     FdInputSource &operator=(const FdInputSource &) = delete;
     FdInputSource(FdInputSource &&) = delete;
@@ -352,7 +352,7 @@ private:
             QUtil::throw_system_error(name_);
         return size;
 #else
-        struct stat st;
+        struct stat st{};
         if (::fstat(fd_, &st) != 0)
             QUtil::throw_system_error(name_);
         return st.st_size;

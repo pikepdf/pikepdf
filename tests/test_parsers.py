@@ -362,3 +362,24 @@ def test_unparse_raw_tuples_preserve_literal_strings():
     instructions = [([pikepdf.String("Hello")], Operator('Tj'))]
     result = unparse_content_stream(instructions)
     assert result == b'(Hello) Tj', f"Expected b'(Hello) Tj', got {result!r}"
+
+
+def test_deeply_nested_operand_raises_recursion_error():
+    # Built one level at a time, so no single Array() call recurses. Checking
+    # the operands must then stop at the recursion limit rather than overflow
+    # the C stack. Runs in a subprocess so that a crash fails only this test.
+    import sys
+
+    code = '''
+import pikepdf
+a = pikepdf.Array()
+for _ in range(50_000):
+    a = pikepdf.Array([a])
+try:
+    pikepdf.ContentStreamInstruction([a], pikepdf.Operator('Tj'))
+except RecursionError:
+    print('RecursionError')
+'''
+    result = run([sys.executable, '-c', code], stdout=PIPE, text=True, check=False)
+    assert result.returncode == 0
+    assert result.stdout.strip() == 'RecursionError'

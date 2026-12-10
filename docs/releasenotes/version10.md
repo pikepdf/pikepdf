@@ -32,6 +32,9 @@ the architecture notes on thread safety.
   editable and has a missing or malformed `/Opt` now raises `ValueError`,
   consistent with other invalid values, instead of `AttributeError` or
   `TypeError`. The error message is now a single string that names the value.
+- {class}`pikepdf.ContentStreamInstruction` now raises `RecursionError` for a
+  deeply nested operand instead of crashing the interpreter. Such an operand
+  can be built in Python one level at a time.
 
 ## v10.18.4
 

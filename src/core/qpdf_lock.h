@@ -444,6 +444,7 @@ public:
         }
     }
 
+    ~QpdfRegistry() = default;
     QpdfRegistry(const QpdfRegistry &) = delete;
     QpdfRegistry &operator=(const QpdfRegistry &) = delete;
 
@@ -556,12 +557,18 @@ public:
     explicit QpdfLockGuard(QPDF *q) { acquire(q, true); }
 
     // For code that cannot throw: waits without checking for a deadlock.
+    //
+    // The std::nothrow_t constructors pass check=false, and DeadlockError is
+    // thrown only when check is true. clang-tidy follows the call without
+    // seeing the value of check, so it reports an exception that cannot occur.
+    // NOLINTNEXTLINE(bugprone-exception-escape)
     QpdfLockGuard(QPDF *q, std::nothrow_t) noexcept { acquire(q, false); }
 
     // Lock what h needs, checking afterwards that h's owner did not change
     // while this thread waited.
     explicit QpdfLockGuard(QPDFObjectHandle const &h) { acquire_for(h, true); }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): check=false, see above
     QpdfLockGuard(QPDFObjectHandle const &h, std::nothrow_t) noexcept
     {
         acquire_for(h, false);
@@ -576,6 +583,7 @@ public:
     struct AfterUnowned {};
     QpdfLockGuard(QPDF *q, AfterUnowned) { acquire_after_unowned(q, true); }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): check=false, see above
     QpdfLockGuard(QPDF *q, AfterUnowned, std::nothrow_t) noexcept
     {
         acquire_after_unowned(q, false);
@@ -829,6 +837,7 @@ inline constexpr int REACH_MAX_DEPTH = 1000;
 // that belong to no Pdf. h belongs to no Pdf, and the caller holds
 // unowned_mutex(). A container built in Python can contain itself, so each
 // one is visited once.
+// NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit REACH_MAX_DEPTH
 inline void add_reachable_owners(QPDFObjectHandle h,
     std::vector<QPDF *> &owners,
     std::unordered_set<QPDFObject const *> &visited,
@@ -836,6 +845,7 @@ inline void add_reachable_owners(QPDFObjectHandle h,
 {
     if (depth > REACH_MAX_DEPTH || !visited.insert(h.getObj().get()).second)
         return;
+    // NOLINTNEXTLINE(misc-no-recursion): bounded by depth limit REACH_MAX_DEPTH
     auto add_child = [&](QPDFObjectHandle child) {
         if (!child.isInitialized())
             return;
@@ -907,6 +917,7 @@ public:
         }
     }
 
+    ~ReachGuard() = default;
     ReachGuard(const ReachGuard &) = delete;
     ReachGuard &operator=(const ReachGuard &) = delete;
 

@@ -16,7 +16,7 @@
 #include <qpdf/QUtil.hh>
 #include <qpdf/Types.h>
 
-py::object get_decoder(py::gil_scoped_acquire &gil)
+inline py::object get_decoder(py::gil_scoped_acquire &gil)
 {
     return py::module_::import_("pikepdf.jbig2").attr("get_decoder")();
 }
@@ -28,9 +28,9 @@ public:
         : Pipeline(identifier, next), jbig2globals_(jbig2globals)
     {
     }
-    virtual ~Pl_JBIG2() = default;
+    ~Pl_JBIG2() override = default;
 
-    virtual void write(const unsigned char *data, size_t len) override
+    void write(const unsigned char *data, size_t len) override
     {
         buf_.append(reinterpret_cast<const char *>(data), len);
     }
@@ -80,7 +80,7 @@ public:
         return to_string(extracted_obj);
     }
 
-    virtual void finish() override
+    void finish() override
     {
         if (buf_.empty()) {
             if (getNext(true))
@@ -112,7 +112,7 @@ private:
 
 class JBIG2StreamFilter : public QPDFStreamFilter {
 public:
-    virtual bool setDecodeParms(QPDFObjectHandle decode_parms) override
+    bool setDecodeParms(QPDFObjectHandle decode_parms) override
     {
         if (decode_parms.isNull())
             return true;
@@ -135,7 +135,7 @@ public:
         decoder.attr("check_available")();
     }
 
-    virtual Pipeline *getDecodePipeline(Pipeline *next) override
+    Pipeline *getDecodePipeline(Pipeline *next) override
     {
         assertDecoderAvailable();
         // getStreamData() decodes at the generalized level, which excludes
@@ -156,8 +156,8 @@ public:
         return std::make_shared<JBIG2StreamFilter>();
     }
 
-    virtual bool isSpecializedCompression() override { return true; }
-    virtual bool isLossyCompression() override { return false; }
+    bool isSpecializedCompression() override { return true; }
+    bool isLossyCompression() override { return false; }
 
 private:
     // Do not hold any Python objects in this class to avoid GIL issues.

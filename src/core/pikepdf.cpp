@@ -66,6 +66,8 @@ static constinit std::atomic<PyObject *> exc_qpdfruntime{nullptr};
 // during interpreter shutdown would race module teardown.
 static constinit std::atomic<PyObject *> decimal_type{nullptr};
 
+namespace {
+
 // Thread-local stack of conversion mode overrides, pushed by the
 // explicit_conversion() and implicit_conversion() context managers. The top of
 // the stack takes precedence over both the per-Pdf mode and the global
@@ -75,6 +77,9 @@ struct ThreadModeOverride {
     uint64_t token;
     ConversionMode mode;
 };
+
+} // namespace
+
 static thread_local std::vector<ThreadModeOverride> thread_mode_stack;
 static thread_local uint64_t thread_mode_next_token = 0;
 
@@ -155,6 +160,8 @@ bool get_explicit_conversion_mode() noexcept
     return get_explicit_conversion_mode(nullptr);
 }
 
+namespace {
+
 class TemporaryErrnoChange {
 public:
     TemporaryErrnoChange(int val)
@@ -163,6 +170,8 @@ public:
         errno = val;
     }
     ~TemporaryErrnoChange() { errno = stored; }
+    TemporaryErrnoChange(const TemporaryErrnoChange &) = delete;
+    TemporaryErrnoChange &operator=(const TemporaryErrnoChange &) = delete;
 
 private:
     int stored;
@@ -174,6 +183,8 @@ enum pikepdf_error_type {
     error_type_cpp,
 };
 
+} // namespace
+
 static void replace_all(std::string &text, std::string_view from, std::string_view to)
 {
     for (auto pos = text.find(from); pos != std::string::npos;
@@ -183,7 +194,7 @@ static void replace_all(std::string &text, std::string_view from, std::string_vi
 
 // Plain string replacement, not std::regex: constructing or using a regex
 // from several threads at once races on the locale's character cache.
-auto rewrite_qpdf_logic_error_msg(std::string msg)
+static auto rewrite_qpdf_logic_error_msg(std::string msg)
 {
     using match_replace = std::pair<std::string_view, std::string_view>;
 
@@ -205,7 +216,7 @@ auto rewrite_qpdf_logic_error_msg(std::string msg)
     return msg;
 }
 
-auto translate_qpdf_logic_error(std::string msg)
+static auto translate_qpdf_logic_error(std::string msg)
 {
     pikepdf_error_type errtype;
     msg = rewrite_qpdf_logic_error_msg(msg);
@@ -231,12 +242,12 @@ auto translate_qpdf_logic_error(std::string msg)
     throw py::python_error();
 }
 
-auto translate_qpdf_logic_error(const std::exception &e)
+static auto translate_qpdf_logic_error(const std::exception &e)
 {
     return translate_qpdf_logic_error(std::string(e.what()));
 }
 
-bool is_data_decoding_error(const std::runtime_error &e)
+static bool is_data_decoding_error(const std::runtime_error &e)
 {
     // JBIG2_DECODE_ERROR_PREFIX is pikepdf's own contribution to this list; see
     // pikepdf.h for why Pl_JBIG2 tags its errors with it.
@@ -256,7 +267,7 @@ bool is_data_decoding_error(const std::runtime_error &e)
     return std::regex_search(e.what(), decoding_error_pattern);
 }
 
-bool is_destroyed_object_error(const std::runtime_error &e)
+static bool is_destroyed_object_error(const std::runtime_error &e)
 {
     static const std::regex error_pattern(
         "operation for \\w+ attempted on object of type destroyed",
@@ -265,7 +276,7 @@ bool is_destroyed_object_error(const std::runtime_error &e)
     return std::regex_search(e.what(), error_pattern);
 }
 
-bool is_object_type_assertion_error(const std::runtime_error &e)
+static bool is_object_type_assertion_error(const std::runtime_error &e)
 {
     static const std::regex error_pattern(
         "operation for \\w+ attempted on object of type (?!destroyed)\\w+",
@@ -274,7 +285,7 @@ bool is_object_type_assertion_error(const std::runtime_error &e)
     return std::regex_search(e.what(), error_pattern);
 }
 
-bool is_reference_cycle_error(const std::logic_error &e)
+static bool is_reference_cycle_error(const std::logic_error &e)
 {
     static const std::regex error_pattern(
         "cycle of direct objects", std::regex_constants::icase);

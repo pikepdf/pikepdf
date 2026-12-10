@@ -25,7 +25,7 @@ public:
     {
     }
 
-    virtual ~Pl_PythonOutput() = default;
+    ~Pl_PythonOutput() override = default;
     Pl_PythonOutput(const Pl_PythonOutput &) = delete;
     Pl_PythonOutput &operator=(const Pl_PythonOutput &) = delete;
     Pl_PythonOutput(Pl_PythonOutput &&) = delete;
@@ -48,7 +48,7 @@ public:
         buffer.reserve(buffer_size);
     }
 
-    virtual ~Pl_FdOutput() = default;
+    ~Pl_FdOutput() override = default;
     Pl_FdOutput(const Pl_FdOutput &) = delete;
     Pl_FdOutput &operator=(const Pl_FdOutput &) = delete;
     Pl_FdOutput(Pl_FdOutput &&) = delete;

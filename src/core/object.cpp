@@ -292,7 +292,7 @@ QPDFObjectHandle copy_object(QPDFObjectHandle &h)
 //
 // qpdf exposes its warnings only by handing the whole list over, so they are
 // taken and then given back in the same order.
-std::optional<std::string> decode_failure_cause(
+static std::optional<std::string> decode_failure_cause(
     QPDF &q, QpdfEntry *entry, QPDFObjGen og, size_t warnings_before)
 {
     if (q.numWarnings() <= warnings_before)

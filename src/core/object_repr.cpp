@@ -130,7 +130,7 @@ std::string objecthandle_repr_typename_and_value(QPDFObjectHandle h, bool explic
     return pythonic_typename + "(" + objecthandle_scalar_value(h, explicit_mode) + ")";
 }
 
-std::string preview_stream_data(QPDFObjectHandle h, uint recursion_depth)
+static std::string preview_stream_data(QPDFObjectHandle h, uint recursion_depth)
 {
     // If we are looking at the top level object, decode a stream of up to
     // MAX_BUFFER_TO_EXPAND and display up to MAX_PEEK_BYTES.
@@ -166,6 +166,7 @@ std::string preview_stream_data(QPDFObjectHandle h, uint recursion_depth)
     return s;
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
 static void objecthandle_repr_inner(std::string &out, // accumulates the result
     QPDFObjectHandle h,
     uint recursion_depth,
