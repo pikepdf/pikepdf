@@ -27,7 +27,7 @@ void PyParserCallbacks::handleEOF()
 }
 
 // NOLINTNEXTLINE(misc-no-recursion): bounded by StackGuard
-void check_operand(QPDFObjectHandle obj)
+static void check_operand(QPDFObjectHandle obj)
 {
     StackGuard sg(" check_operand");
     switch (obj.getTypeCode()) {
@@ -66,7 +66,7 @@ void check_operand(QPDFObjectHandle obj)
     }
 }
 
-void check_objects_in_operands(std::vector<QPDFObjectHandle> &operands)
+static void check_objects_in_operands(std::vector<QPDFObjectHandle> &operands)
 {
     for (QPDFObjectHandle &obj : operands) {
         check_operand(obj);
@@ -375,6 +375,8 @@ py::bytes unparse_content_stream(py::iterable contentstream)
 // Content stream checks for pikepdf.pdfa
 // ---------------------------------------------------------------------------
 
+namespace {
+
 // The implementation limits of PDF/A that content stream operands must respect
 // (pikepdf.pdfa._limits). The checks here are conservative: an operand they
 // cannot show is within every limit is handed to Python, which decides and
@@ -460,6 +462,8 @@ struct OperandLimits {
     }
 };
 
+} // namespace
+
 static py::str latin1_str(std::string const &s)
 {
     PyObject *str = PyUnicode_DecodeLatin1(s.data(), (Py_ssize_t)s.size(), nullptr);
@@ -500,6 +504,8 @@ static bool operands_match(std::string const &signature, ObjectList &operands)
     }
     return true;
 }
+
+namespace {
 
 // The operator table and limits that pikepdf.pdfa checks content with; see
 // the _ContentChecker stub for the events that check() returns.
@@ -602,6 +608,8 @@ private:
     ContentChecker const &checker_;
 };
 
+} // namespace
+
 // The operator table and the limits are copied in when a checker is made, so
 // it holds nothing of any Pdf.
 template <>
@@ -626,12 +634,16 @@ std::pair<py::list, size_t> ContentChecker::check(QPDFObjectHandle &stream) cons
 // comments and inline image data.
 static constexpr std::string_view RAW_WHITESPACE{"\0\t\n\x0c\r ", 6};
 
+namespace {
+
 // A problem the raw scan reports: the PDF/A clause, or "inline-image" for
 // inline image data it cannot delimit, and a description.
 struct RawContentProblem {
     char const *clause;
     char const *message;
 };
+
+} // namespace
 
 static constexpr RawContentProblem HEX_ODD_DIGITS{
     "6.1.6-1", "hex string has an odd number of digits"};
@@ -742,6 +754,8 @@ static py::list scan_raw_content(py::bytes data_bytes, std::vector<py::bytes> im
     return problems;
 }
 
+namespace {
+
 // The operands given to the constructor of ContentStreamInstruction: any
 // iterable of values that encode to PDF objects.
 //
@@ -776,6 +790,8 @@ private:
     ObjectList items_;
     std::exception_ptr error_;
 };
+
+} // namespace
 
 template <>
 struct LockOwner<EncodedOperands> {

@@ -17,7 +17,7 @@
 #include <qpdf/QPDFFileSpecObjectHelper.hh>
 #include <qpdf/Types.h>
 
-QPDFFileSpecObjectHelper create_filespec(QPDF &q,
+static QPDFFileSpecObjectHelper create_filespec(QPDF &q,
     py::bytes data,
     std::string description,
     std::string filename,

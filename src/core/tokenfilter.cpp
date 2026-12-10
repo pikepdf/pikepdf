@@ -13,6 +13,8 @@
 #include <qpdf/QPDFObjectHandle.hh>
 #include <qpdf/QPDFPageObjectHelper.hh>
 
+namespace {
+
 class TokenFilter : public QPDFObjectHandle::TokenFilter {
 public:
     using QPDFObjectHandle::TokenFilter::TokenFilter;
@@ -52,6 +54,8 @@ public:
         NB_OVERRIDE_PURE(handle_token, token);
     }
 };
+
+} // namespace
 
 // A token is a value: its type and the bytes it was read from.
 template <>

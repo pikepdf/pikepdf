@@ -50,12 +50,16 @@ static bool objectlist_equal(const ObjectList &self, const ObjectList &other)
     return true;
 }
 
+namespace {
+
 // Iterator over an _ObjectList that refers to its position by index, as
 // bind_vector's does, so that it stays valid when the list changes.
 struct ObjectListIterator {
     py::object owner;
     size_t index = 0;
 };
+
+} // namespace
 
 // Encode every element of a Python iterable, or raise.
 static ObjectList objectlist_encode_all(py::iterable values)

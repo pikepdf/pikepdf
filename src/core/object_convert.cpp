@@ -49,6 +49,8 @@ std::vector<QPDFObjectHandle> array_builder(const py::iterable iter)
     return result;
 }
 
+namespace {
+
 class DecimalPrecision {
 public:
     DecimalPrecision(uint calc_precision)
@@ -81,6 +83,8 @@ private:
     py::object decimal_context;
     uint saved_precision;
 };
+
+} // namespace
 
 long long pdf_integer_from_pylong(const py::handle handle)
 {

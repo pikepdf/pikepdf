@@ -40,7 +40,7 @@ size_t page_index(QPDF &owner, QPDFObjectHandle page)
     return idx;
 }
 
-std::string label_string_from_dict(QPDFObjectHandle label_dict)
+static std::string label_string_from_dict(QPDFObjectHandle label_dict)
 {
     auto impl =
         py::module_::import_("pikepdf._cpphelpers").attr("label_from_label_dict");

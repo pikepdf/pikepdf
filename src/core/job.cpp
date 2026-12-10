@@ -8,12 +8,12 @@
 
 #include <qpdf/QPDFJob.hh>
 
-void set_job_defaults(QPDFJob &job)
+static void set_job_defaults(QPDFJob &job)
 {
     job.setMessagePrefix("pikepdf");
 }
 
-QPDFJob job_from_json_str(const std::string &json)
+static QPDFJob job_from_json_str(const std::string &json)
 {
     QPDFJob job;
     bool partial = false;

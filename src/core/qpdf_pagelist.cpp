@@ -99,6 +99,8 @@ static QPDFPageObjectHelper as_page_helper(py::handle obj)
     }
 }
 
+namespace {
+
 // A binding parameter that must be a page, and arrives already converted by
 // as_page_helper(). The conversion is done in the type caster, as it is for
 // EncodedObject, so that the page's Pdf is known when the locks are taken. Any
@@ -130,6 +132,8 @@ private:
     std::exception_ptr error_;
 };
 
+} // namespace
+
 template <>
 struct LockOwner<PageArgument> {
     static constexpr bool declared = true;
@@ -156,7 +160,7 @@ struct type_caster<PageArgument> {
 } // namespace detail
 } // namespace nanobind
 
-size_t uindex_from_index(PageList &pl, py::ssize_t index)
+static size_t uindex_from_index(PageList &pl, py::ssize_t index)
 {
     if (index < 0)
         index += pl.count();
@@ -335,7 +339,7 @@ void PageList::append_page(QPDFPageObjectHelper page)
     adopt_page_at(count() - 1);
 }
 
-QPDFPageObjectHelper from_objgen(QPDF &q, QPDFObjGen og)
+static QPDFPageObjectHelper from_objgen(QPDF &q, QPDFObjGen og)
 {
     auto h = q.getObjectByObjGen(og);
     if (!h.isPageObject())

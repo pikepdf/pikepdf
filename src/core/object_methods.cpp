@@ -458,6 +458,8 @@ static std::optional<QPDFObjectHandle> scalar_from_native(py::handle value)
     return std::nullopt;
 }
 
+namespace {
+
 // The answer for a native int or Decimal, without building the PDF scalar it
 // stands for. These are what implicit mode gives for PDF numbers, so they are
 // the common case. Exactly the result scalar_from_native() and *convert* would
@@ -466,6 +468,8 @@ static std::optional<QPDFObjectHandle> scalar_from_native(py::handle value)
 // str() reproduces digit for digit. nullopt defers to the general path, which
 // also handles subclasses.
 enum class NumberKind { integer, boolean, real_float, real_decimal };
+
+} // namespace
 
 template <NumberKind kind>
 static std::optional<py::object> convert_native_number(

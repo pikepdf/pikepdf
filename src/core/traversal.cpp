@@ -67,6 +67,8 @@ static ObjectSet::Identity identity_from_python(py::handle value)
     return nullptr;
 }
 
+namespace {
+
 // A binding parameter that stands for a pikepdf object but carries only its
 // identity. A binding that takes one cannot read the object, which is why the
 // parameter locks no Pdf: there is nothing of the Pdf for it to race on.
@@ -93,6 +95,8 @@ public:
 private:
     ObjectSet::Identity identity_;
 };
+
+} // namespace
 
 template <>
 struct LockOwner<ObjectIdentity> : NoLock {};

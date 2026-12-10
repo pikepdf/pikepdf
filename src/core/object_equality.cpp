@@ -11,17 +11,17 @@
 
 #include <qpdf/QPDFObjectHandle.hh>
 
-inline bool typecode_is_bool(qpdf_object_type_e typecode)
+static inline bool typecode_is_bool(qpdf_object_type_e typecode)
 {
     return typecode == qpdf_object_type_e::ot_boolean;
 }
 
-inline bool typecode_is_int(qpdf_object_type_e typecode)
+static inline bool typecode_is_int(qpdf_object_type_e typecode)
 {
     return typecode == qpdf_object_type_e::ot_integer;
 }
 
-inline bool typecode_is_numeric(qpdf_object_type_e typecode)
+static inline bool typecode_is_numeric(qpdf_object_type_e typecode)
 {
     return typecode == qpdf_object_type_e::ot_integer ||
            typecode == qpdf_object_type_e::ot_real ||

@@ -37,7 +37,11 @@
 #include "qpdf_pagelist.h"
 #include "utils.h"
 
+namespace {
+
 enum access_mode_e { access_default, access_stream, access_mmap, access_mmap_only };
+
+} // namespace
 
 // A cross-reference table entry is a copy of three numbers, and refers to no Pdf.
 template <>
@@ -101,7 +105,7 @@ private:
 template <>
 struct LockOwner<OwnerLock> : NoLock {};
 
-QpdfEntry &registry_entry(QPDF &q)
+static QpdfEntry &registry_entry(QPDF &q)
 {
     auto *entry = QpdfRegistry::instance().lookup_entry(&q);
     if (!entry) {
@@ -147,13 +151,14 @@ std::shared_ptr<QPDF> register_qpdf(std::unique_ptr<QPDF> owned, ConversionMode 
     return q;
 }
 
-std::shared_ptr<QPDF> make_registered_qpdf(ConversionMode mode = ConversionMode::unset)
+static std::shared_ptr<QPDF> make_registered_qpdf(
+    ConversionMode mode = ConversionMode::unset)
 {
     return register_qpdf(std::make_unique<QPDF>(), mode);
 }
 
 // Parse the conversion_mode= argument: None, 'implicit' or 'explicit'.
-ConversionMode parse_conversion_mode(py::handle mode)
+static ConversionMode parse_conversion_mode(py::handle mode)
 {
     if (mode.is_none())
         return ConversionMode::unset;
@@ -167,7 +172,7 @@ ConversionMode parse_conversion_mode(py::handle mode)
     throw py::value_error("conversion_mode must be 'implicit', 'explicit' or None");
 }
 
-py::object conversion_mode_to_py(ConversionMode mode)
+static py::object conversion_mode_to_py(ConversionMode mode)
 {
     switch (mode) {
     case ConversionMode::implicit:
@@ -179,7 +184,7 @@ py::object conversion_mode_to_py(ConversionMode mode)
     }
 }
 
-void qpdf_basic_settings(QPDF &q) // LCOV_EXCL_LINE
+static void qpdf_basic_settings(QPDF &q) // LCOV_EXCL_LINE
 {
     q.setSuppressWarnings(true);
     q.setImmediateCopyFrom(true);
@@ -208,7 +213,7 @@ static std::string password_string(py::handle src, const char *what)
 // Bound as a static method that takes no Pdf, so the binding holds no lock. The
 // new Pdf is not locked either while it is read with the GIL released: no other
 // thread can reach it until this function returns it.
-std::shared_ptr<QPDF> open_pdf(OpaqueObject stream_arg,
+static std::shared_ptr<QPDF> open_pdf(OpaqueObject stream_arg,
     OpaqueObject password_arg,
     bool hex_password,
     bool ignore_xref_streams,
@@ -301,7 +306,7 @@ std::shared_ptr<QPDF> open_pdf(OpaqueObject stream_arg,
 
 // Open a Pdf from an input source containing qpdf JSON (as written by write_qpdf_json
 // or `qpdf --json-output`). Mirrors open_pdf but for the JSON representation.
-std::shared_ptr<QPDF> open_pdf_json(
+static std::shared_ptr<QPDF> open_pdf_json(
     OpaqueObject stream, std::string description, OpaqueObject conversion_mode)
 {
     auto mode = parse_conversion_mode(conversion_mode.handle());
@@ -312,6 +317,8 @@ std::shared_ptr<QPDF> open_pdf_json(
     q->createFromJSON(std::shared_ptr<InputSource>(json_input));
     return q;
 }
+
+namespace {
 
 class PikeProgressReporter : public QPDFWriter::ProgressReporter {
 public:
@@ -329,7 +336,9 @@ private:
     py::object callback_;
 };
 
-void update_xmp_pdfversion(QPDF &q, std::string version)
+} // namespace
+
+static void update_xmp_pdfversion(QPDF &q, std::string version)
 {
     auto impl =
         py::module_::import_("pikepdf._cpphelpers").attr("update_xmp_pdfversion");
@@ -337,7 +346,7 @@ void update_xmp_pdfversion(QPDF &q, std::string version)
     impl(pypdf, version);
 }
 
-std::string encryption_password(
+static std::string encryption_password(
     py::dict encryption, const int encryption_level, const char *keyname)
 {
     std::string result;
@@ -360,7 +369,7 @@ std::string encryption_password(
     return result;
 }
 
-void setup_encryption(QPDFWriter &w, py::object encryption_obj)
+static void setup_encryption(QPDFWriter &w, py::object encryption_obj)
 {
     std::string owner;
     std::string user;
@@ -502,7 +511,7 @@ void setup_encryption(QPDFWriter &w, py::object encryption_obj)
 
 typedef std::pair<std::string, int> pdf_version_extension;
 
-pdf_version_extension get_version_extension(py::object ver_ext)
+static pdf_version_extension get_version_extension(py::object ver_ext)
 {
     std::string version = "";
     int extension = 0;
@@ -549,7 +558,7 @@ static long long fix_page_tree_counts(
 
 // The caller holds the lock of q, and the GIL, for the whole of the write. The
 // output stream and the progress callback are Python code that runs under both.
-void save_pdf(QPDF &q,
+static void save_pdf(QPDF &q,
     OpaqueObject stream_arg,
     bool static_id,
     bool preserve_pdfa,
