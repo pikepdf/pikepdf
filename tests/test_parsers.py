@@ -368,17 +368,38 @@ def test_deeply_nested_operand_raises_recursion_error():
     # Built one level at a time, so no single Array() call recurses. Checking
     # the operands must then stop at the recursion limit rather than overflow
     # the C stack. Runs in a subprocess so that a crash fails only this test.
+    #
+    # Since Python 3.14 the recursion guard measures the real stack, so the
+    # check runs in a thread with a fixed stack size: the guard then trips at
+    # a predictable depth on every platform. The process exits with os._exit
+    # because qpdf frees nested arrays recursively, and that overflows small
+    # stacks (e.g. Windows' 1 MiB main thread) at this depth.
     import sys
 
     code = '''
+import os
+import threading
+
 import pikepdf
+
 a = pikepdf.Array()
-for _ in range(50_000):
+for _ in range(100_000):
     a = pikepdf.Array([a])
-try:
-    pikepdf.ContentStreamInstruction([a], pikepdf.Operator('Tj'))
-except RecursionError:
-    print('RecursionError')
+outcome = []
+
+def check():
+    try:
+        pikepdf.ContentStreamInstruction([a], pikepdf.Operator('Tj'))
+        outcome.append('no error')
+    except RecursionError:
+        outcome.append('RecursionError')
+
+threading.stack_size(4 * 1024 * 1024)
+t = threading.Thread(target=check)
+t.start()
+t.join()
+print(outcome[0], flush=True)
+os._exit(0)
 '''
     result = run([sys.executable, '-c', code], stdout=PIPE, text=True, check=False)
     assert result.returncode == 0
