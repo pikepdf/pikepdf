@@ -31,6 +31,10 @@ the architecture notes on thread safety.
 - {class}`pikepdf.ContentStreamInstruction` now raises `RecursionError` for a
   deeply nested operand instead of crashing the interpreter. Such an operand
   can be built in Python one level at a time.
+- Fixed the value of `pikepdf.FormFieldFlag.btn_radios_in_unison`, which was
+  bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
+  the choice field flag Combo, so a test against this flag missed a radio group
+  that sets RadiosInUnison and matched a combo box that does not.
 
 ## v10.18.4
 
