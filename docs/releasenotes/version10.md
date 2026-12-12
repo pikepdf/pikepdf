@@ -28,6 +28,10 @@ the architecture notes on thread safety.
   `None` when not specified, `leading` returns 0, and character widths fall back
   to 0. Malformed `/Widths`, `/FirstChar`, `/Differences` and `/Font` resource
   entries are also handled instead of raising.
+- Setting {attr}`pikepdf.form.ChoiceField.value` on a field that is not
+  editable and has a missing or malformed `/Opt` now raises `ValueError`,
+  consistent with other invalid values, instead of `AttributeError` or
+  `TypeError`. The error message is now a single string that names the value.
 - {class}`pikepdf.ContentStreamInstruction` now raises `RecursionError` for a
   deeply nested operand instead of crashing the interpreter. Such an operand
   can be built in Python one level at a time.

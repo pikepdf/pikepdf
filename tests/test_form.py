@@ -227,6 +227,21 @@ def test_choice_malformed_opt(dd0293):
     assert field.selected is None or field.selected.export_value == field.value
 
 
+@pytest.mark.parametrize('opt', [None, String('not an array')])
+def test_choice_set_value_missing_or_malformed_opt(dd0293, opt):
+    """Without valid options, a non-editable choice field rejects any value."""
+    f = Form(dd0293)
+    field = f['form1[0].page1[0].#subform[2].DropDownList1[5]']
+    assert not field.allow_edit
+    if opt is None:
+        del field._field.obj.Opt
+    else:
+        field._field.obj.Opt = opt
+    with pytest.raises(ValueError, match="Not a valid option.*'SPC1/E-1'"):
+        field.value = 'SPC1/E-1'
+    assert field.value is None
+
+
 def test_signature_stamp(resources, dd0293):
     f = Form(dd0293)
     field = f['form1[0].page2[0].SignatureField1[0]']
