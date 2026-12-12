@@ -33,6 +33,9 @@ the architecture notes on thread safety.
   can be built in Python one level at a time.
 - Fixed 1-bit `/Indexed` images over `/DeviceGray`: pixels that use palette entry 1
   were extracted as black instead of that gray level.
+- Fixed `RadioButtonOption.checked = False` clearing the whole radio button group
+  when a different option was selected. It now does nothing unless the option is
+  the selected one.
 
 ## v10.18.4
 

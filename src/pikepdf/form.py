@@ -545,7 +545,7 @@ class RadioButtonOption:
     def checked(self, value: bool) -> None:
         if value:
             self._group.value = self.on_value
-        else:
+        elif self.checked:
             self._group.value = Name.Off
 
 
