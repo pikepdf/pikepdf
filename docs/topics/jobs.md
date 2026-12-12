@@ -213,6 +213,29 @@ caching a recipe -- use {meth}`~pikepdf.JobBuilder.to_json` (a `dict`) or
 {'inputFile': 'in.pdf', 'outputFile': 'out.pdf', 'linearize': ''}
 ```
 
+### Where job output goes
+
+Informational messages from jobs such as `--check` go through Python's
+`logging` module, not directly to standard output. Enable the `INFO` level
+for the `pikepdf._core` logger and attach a handler if your application
+does not already configure one. For a standalone script:
+
+```python
+import logging
+
+from pikepdf import JobBuilder
+
+logger = logging.getLogger('pikepdf._core')
+logger.setLevel(logging.INFO)
+logger.addHandler(logging.StreamHandler())
+
+JobBuilder().input('in.pdf').check().run()
+```
+
+Machine-readable output is separate. A `--json` job with no output filename
+still writes the JSON document to standard output; configuring a logging
+handler does not redirect it.
+
 ## Relationship to the qpdf command line
 
 A `JobBuilder` specification maps almost one-to-one onto a `qpdf` command line,
