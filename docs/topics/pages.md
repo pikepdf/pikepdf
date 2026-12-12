@@ -242,10 +242,16 @@ valid. This is shown by the change in {attr}`pikepdf.Object.objgen`.
 Perhaps the PDF you are working with has a table of contents or internal hyperlinks,
 meaning that there are indirect references to a specific page object. If you
 want change the content of a page object while preserving references to it,
-use {meth}`pikepdf.Object.emplace`, which will delete all of the content of
-the target and replace it with the content of the source, thus preserving
-indirect references to the page. (Think of this as demolishing the interior
-of a house, but keeping it at the same address.)
+use {meth}`pikepdf.Page.emplace` to replace the target page's dictionary
+while preserving its indirect references. The default retains the target's
+`/Parent`, so it stays in the same page tree.
+
+If you opened a PDF with `inherit_page_attributes=False`, attributes such as
+`/Rotate` can still live on a parent rather than the donor page. When the donor
+and target have different parents, emplacing the donor won't copy a rotation
+it only inherits; the target can still inherit a different rotation. If you
+want to carry over those attributes, open the PDF with the default
+`inherit_page_attributes=True` to move them onto the pages first.
 
 ```{eval-rst}
 .. doctest::
