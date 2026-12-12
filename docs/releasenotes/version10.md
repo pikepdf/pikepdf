@@ -51,6 +51,12 @@ the architecture notes on thread safety.
   a carriage return as well as a line feed. A field value separates its lines
   with CR, LF or CRLF, so text taken from a CRLF source left a CR in the field,
   which the setter meant to remove.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now substitutes its
+  stand-in size for an auto-sized (zero) `/DA` font size whatever the number's
+  spelling. The substitution replaced the bytes `0 Tf` in the default appearance,
+  so a size written `0.0`, `.0` or `0.00` became 0.11, .11 or 0.011, and text was
+  drawn at a fraction of the size its layout had been measured for. A size
+  separated from its operator by more than one space was not substituted at all.
 - Fixed the value of `pikepdf.FormFieldFlag.btn_radios_in_unison`, which was
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
