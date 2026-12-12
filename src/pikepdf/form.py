@@ -358,7 +358,9 @@ class TextField(_FieldWrapper):
     def value(self, value: str) -> None:
         # Coerce the value into something acceptable if it isn't
         if not self.is_multiline:
-            value = value.replace('\n', '')
+            # A field value separates its lines with CR, LF or CRLF, so a
+            # single-line field has to drop all three.
+            value = value.replace('\r', '').replace('\n', '')
         # With ignore_max_length, /MaxLen is not read, so a malformed one does
         # not block filling the field.
         max_length = None if self._form.ignore_max_length else self.max_length

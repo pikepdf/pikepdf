@@ -81,6 +81,27 @@ def test_text(form):
     assert f._acroform.needs_appearances
 
 
+@pytest.mark.parametrize('value', ['a\nb', 'a\rb', 'a\r\nb'])
+def test_text_single_line_drops_line_breaks(form, value):
+    """A single-line field holds no line break, whichever one it is given.
+
+    A field value separates its lines with CR, LF or CRLF, so text taken from
+    a CRLF source left a CR in a single-line field.
+    """
+    field = Form(form)['Text1']
+    assert field.is_multiline is False
+    field.value = value
+    assert field.value == 'ab'
+
+
+def test_text_multiline_keeps_line_breaks(dd0293):
+    """A multiline field keeps the line break it is given."""
+    field = Form(dd0293)['form1[0].page2[0].TextField4[0]']
+    assert field.is_multiline is True
+    field.value = 'line1\r\nline2'
+    assert field.value == 'line1\r\nline2'
+
+
 def test_checkbox(form):
     f = Form(form)
     field = f['Check Box3']

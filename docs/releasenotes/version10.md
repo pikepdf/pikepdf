@@ -47,6 +47,10 @@ the architecture notes on thread safety.
   specification requires.
 - {func}`pikepdf.models.metadata.decode_pdf_date` now reads a date that ends with
   null bytes, which some producers write. Previously it raised `ValueError`.
+- Setting {attr}`pikepdf.form.TextField.value` on a single-line field now drops
+  a carriage return as well as a line feed. A field value separates its lines
+  with CR, LF or CRLF, so text taken from a CRLF source left a CR in the field,
+  which the setter meant to remove.
 
 ## v10.18.4
 
