@@ -1148,7 +1148,14 @@ def _layout_multiline_text(
         line_words: list[bytes] = []
         for word in line.split():
             word_len = Decimal(font.text_width(word, font_size))
-            if line_width + word_spacing + word_len > width:
+            # A space is drawn between two words, so the first word of a line is not
+            # charged for one. Charging it measured every line a space wider than the
+            # line that gets drawn, which wrapped a word that would have fit, and a
+            # line with nothing on it yet wrapped to an empty line before its first
+            # word. A word too long for the box still overflows to the right, as the
+            # known issues above say it does.
+            spacing = word_spacing if line_words else Decimal(0)
+            if line_words and line_width + spacing + word_len > width:
                 # Wrap if too long
                 content.show_text(b' '.join(line_words))
                 content.move_cursor_new_line()
@@ -1157,7 +1164,7 @@ def _layout_multiline_text(
             else:
                 # Append to end of current line
                 line_words.append(word)
-                line_width += word_spacing + word_len
+                line_width += spacing + word_len
         if line_words:
             # Show last line
             content.show_text(b' '.join(line_words))

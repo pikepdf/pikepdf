@@ -439,6 +439,124 @@ def _make_text_field_pdf(max_length, *, combed, conversion_mode, child_max_lengt
     return Pdf.open(BytesIO(data), conversion_mode=conversion_mode)
 
 
+def _make_multiline_text_field_pdf(box_width, *, conversion_mode):
+    """A multiline text field `box_width` points wide, in 10pt Helvetica.
+
+    The font carries the real Helvetica widths for the space and the letters the wrap
+    tests use, so the layout can be measured by hand: `AA` is 13.34pt wide and a space
+    is 2.78pt.
+    """
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        descriptor = pdf.make_indirect(
+            Dictionary(
+                Type=Name.FontDescriptor,
+                FontName=Name.Helvetica,
+                Flags=32,
+                FontBBox=[-166, -225, 1000, 931],
+                ItalicAngle=0,
+                Ascent=718,
+                Descent=-207,
+                CapHeight=718,
+                StemV=88,
+                MissingWidth=0,
+            )
+        )
+        widths = [0] * (ord('C') - ord(' ') + 1)
+        for char, width in ((' ', 278), ('A', 667), ('B', 667), ('C', 722)):
+            widths[ord(char) - ord(' ')] = width
+        font = pdf.make_indirect(
+            Dictionary(
+                Type=Name.Font,
+                Subtype=Name.Type1,
+                BaseFont=Name.Helvetica,
+                Encoding=Name.WinAnsiEncoding,
+                FirstChar=ord(' '),
+                LastChar=ord('C'),
+                Widths=widths,
+                FontDescriptor=descriptor,
+            )
+        )
+        resources = Dictionary(Font=Dictionary(Helv=font))
+        bbox = [0, 0, box_width, 60]
+        appearance = pdf.make_stream(
+            b'/Tx BMC q BT /Helv 10 Tf 0 g 3 10 Td (A) Tj ET Q EMC\n',
+            Type=Name.XObject,
+            Subtype=Name.Form,
+            BBox=bbox,
+            Resources=resources,
+        )
+        widget = pdf.make_indirect(
+            Dictionary(
+                Type=Name.Annot,
+                Subtype=Name.Widget,
+                FT=Name.Tx,
+                T=String('body'),
+                P=page.obj,
+                Rect=bbox,
+                V=String('A'),
+                DA=String('/Helv 10 Tf 0 g'),
+                AP=Dictionary(N=appearance),
+                Ff=int(FormFieldFlag.tx_multiline),
+            )
+        )
+        page.obj.Annots = Array([widget])
+        pdf.Root.AcroForm = pdf.make_indirect(
+            Dictionary(
+                Fields=[widget],
+                DA=String('/Helv 10 Tf 0 g'),
+                DR=resources,
+                NeedAppearances=False,
+            )
+        )
+        stream = BytesIO()
+        pdf.save(stream)
+
+    return Pdf.open(BytesIO(stream.getvalue()), conversion_mode=conversion_mode)
+
+
+def _lines_drawn(appearance):
+    """The text of each line the appearance stream shows, in order."""
+    return [
+        b''.join(bytes(part) for part in inst.operands[0])
+        for inst in pikepdf.parse_content_stream(appearance, 'TJ')
+    ]
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize(
+    'box_width, text, expected',
+    [
+        # 'AA' is 13.34pt wide and fits, but a space ahead of it made 16.12pt and the
+        # line wrapped before a word had been put on it, drawing an empty line first.
+        (15, 'AA', [b'AA']),
+        # 'AA BB' is 29.46pt wide. Both fit, with or without a point to spare.
+        (29.5, 'AA BB', [b'AA BB']),
+        (31, 'AA BB', [b'AA BB']),
+        # One word per line here, and the second line is not charged for a space it
+        # does not draw either.
+        (20, 'AA BB', [b'AA', b'BB']),
+        (31, 'AA BB CC', [b'AA BB', b'CC']),
+    ],
+    ids=['single-word', 'exact-fit', 'spare-point', 'wrapped', 'wrapped-three'],
+)
+def test_multiline_wrap_charges_no_space_before_a_line_s_first_word(
+    conversion_mode, box_width, text, expected
+):
+    # A space is drawn between two words, so the width of a line is the words plus one
+    # space for each gap. Every line was measured with one space too many, which
+    # wrapped a word that would have fit and, on a line with nothing on it yet, drew an
+    # empty line before the word.
+    with _make_multiline_text_field_pdf(
+        box_width, conversion_mode=conversion_mode
+    ) as pdf:
+        form = Form(pdf, ExtendedAppearanceStreamGenerator)
+        field = form['body']
+        field.value = text
+
+        assert _lines_drawn(field.obj.AP.N) == expected
+
+
 @pytest.fixture(
     params=[None, DefaultAppearanceStreamGenerator, ExtendedAppearanceStreamGenerator],
     ids=['deferred', 'default', 'extended'],

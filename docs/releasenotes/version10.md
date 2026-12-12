@@ -55,6 +55,11 @@ the architecture notes on thread safety.
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
   that sets RadiosInUnison and matched a combo box that does not.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` no longer measures a line
+  of a multiline text field as one space wider than the line it draws. A space belongs
+  between two words, but one was charged ahead of each line's first word, so a word
+  that would have fit was wrapped to the next line, and a line that had nothing on it
+  yet wrapped to an empty line before its first word.
 
 ## v10.18.4
 
