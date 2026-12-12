@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 import pikepdf
-from pikepdf import Annotation, Name, Pdf
+from pikepdf import Annotation, FormFieldFlag, Name, Pdf
 
 
 @pytest.fixture
@@ -138,6 +138,27 @@ def test_radio_button(form):
         assert field.is_radio_button
         assert not field.is_pushbutton
         assert not field.is_choice
+
+
+def test_radios_in_unison_flag_bit(form):
+    """RadiosInUnison is bit position 26, not 18.
+
+    ISO 32000-1 Table 228 (field flags specific to button fields) puts
+    RadiosInUnison at bit position 26, which Table 229 also gives to the text
+    field flag RichText. qpdf's ff_btn_radios_in_unison is 1 << 17, i.e. bit
+    position 18, which belongs to the choice field flag Combo.
+    """
+    assert FormFieldFlag.btn_radios_in_unison == 1 << 25
+
+    (field,) = form.acroform.get_fields_with_qualified_name('Group4')
+    radio = int(FormFieldFlag.btn_radio)
+
+    field.obj.Ff = radio | (1 << 25)
+    assert field.flags & FormFieldFlag.btn_radios_in_unison
+
+    # bit position 18 is Combo for a choice field and means nothing for a button
+    field.obj.Ff = radio | (1 << 17)
+    assert not field.flags & FormFieldFlag.btn_radios_in_unison
 
 
 def test_choice(dd0293):
