@@ -32,7 +32,9 @@ def test_get_matrices(ctm_cm):
     assert len(matrixes) == 3
     assert matrixes[0] == first
     assert matrixes[1] == second
-    assert matrixes[2] == second @ fourth
+    # cm premultiplies the CTM, as specified for PDF
+    assert matrixes[2] == fourth @ second
+    assert matrixes[2] == Matrix(200, 0, 0, 200, 300, 300)
 
 
 def test_get_matrices_explicit_mode(ctm_cm):
@@ -54,14 +56,37 @@ def test_get_matrices_scaled(ctm_cm):
     matrixes = [matrix for _, matrix in get_objects_with_ctm(ctm_cm.pages[0], scale)]
 
     first = scale
-    second = Matrix(700, 0, 0, 700, 100, 100)
+    # The initial matrix applies to everything drawn, translations included
+    second = Matrix(700, 0, 0, 700, 700, 700)
     # third drawn object doesn't have a valid CTM and is skipped
     fourth = Matrix(2, 0, 0, 2, 2, 2)
 
     assert len(matrixes) == 3
     assert matrixes[0] == first
     assert matrixes[1] == second
-    assert matrixes[2] == second @ fourth
+    assert matrixes[2] == fourth @ second
+    assert matrixes[2] == Matrix(1400, 0, 0, 1400, 2100, 2100)
+
+
+def test_cm_concatenation_order():
+    # Translate, then scale: the scale applies in the translated coordinate
+    # system, so the unit square is drawn at x=100..120, not x=200..220.
+    pdf = Pdf.new()
+    pdf.add_blank_page(page_size=(300, 100))
+    page = pdf.pages[0]
+    page.Contents = pdf.make_stream(b'1 0 0 1 100 0 cm 20 0 0 20 0 0 cm /Im1 Do')
+    ((name, ctm),) = get_objects_with_ctm(page)
+    assert name == '/Im1'
+    assert ctm == Matrix(20, 0, 0, 20, 100, 0)
+    assert ctm.transform((0, 0)) == (100, 0)
+    assert ctm.transform((1, 1)) == (120, 20)
+
+
+def test_matrix_stack_multiply_premultiplies():
+    stack = MatrixStack()
+    stack.multiply(Matrix(1, 0, 0, 1, 100, 0))
+    stack.multiply(Matrix(2, 0, 0, 2, 0, 0))
+    assert stack.ctm == Matrix(2, 0, 0, 2, 100, 0)
 
 
 def test_underflow():
