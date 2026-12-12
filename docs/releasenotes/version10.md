@@ -51,6 +51,11 @@ the architecture notes on thread safety.
   a carriage return as well as a line feed. A field value separates its lines
   with CR, LF or CRLF, so text taken from a CRLF source left a CR in the field,
   which the setter meant to remove.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` no longer measures a line
+  of a multiline text field as one space wider than the line it draws. A space belongs
+  between two words, but one was charged ahead of each line's first word, so a word
+  that would have fit was wrapped to the next line, and a line that had nothing on it
+  yet wrapped to an empty line before its first word.
 - Fixed the value of `pikepdf.FormFieldFlag.btn_radios_in_unison`, which was
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
