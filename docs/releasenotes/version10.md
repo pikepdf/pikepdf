@@ -55,6 +55,9 @@ the architecture notes on thread safety.
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
   that sets RadiosInUnison and matched a combo box that does not.
+- A PDF date followed by whitespace, such as `D:20240102030405 `, is now read by
+  {func}`pikepdf.models.metadata.decode_pdf_date`, as one followed by a null byte
+  already is. It raised `ValueError`, so the date was not copied to the XMP metadata.
 
 ## v10.18.4
 
