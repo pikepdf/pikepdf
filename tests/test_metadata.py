@@ -271,6 +271,8 @@ def test_decode_pdf_date():
             datetime(2018, 1, 1, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))),
         ),
         ('D:20180101010101Z\0', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z ', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z\r\n', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
     ]
     for s, d in VALS:
         assert decode_pdf_date(s) == d
