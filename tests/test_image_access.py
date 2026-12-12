@@ -1723,6 +1723,26 @@ def test_palette_1bit_cmyk():
     assert im.getpixel((1, 0)) == tuple(CMYK_GREEN)
 
 
+def test_palette_1bit_gray():
+    # A 1-bit /Indexed /DeviceGray image must apply both palette entries, not
+    # only entry 0. 8x1 pixels alternating index 0,1 packed MSB-first.
+    pdf = pikepdf.new()
+    palette = bytes([0x20, 0xE0])
+    imobj = Stream(
+        pdf,
+        bytes([0b01010101]),
+        BitsPerComponent=1,
+        ColorSpace=Array([Name.Indexed, Name.DeviceGray, 1, palette]),
+        Width=8,
+        Height=1,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    im = pikepdf.PdfImage(imobj).as_pil_image().convert('RGB')
+    assert im.getpixel((0, 0)) == (0x20, 0x20, 0x20)
+    assert im.getpixel((1, 0)) == (0xE0, 0xE0, 0xE0)
+
+
 def test_palette_1bit_rgb_single_color():
     # A 1-bit /Indexed /DeviceRGB image with hival 0 has a single-entry (3-byte)
     # palette; every pixel is index 0 and must render as that colour.

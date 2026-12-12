@@ -31,6 +31,8 @@ the architecture notes on thread safety.
 - {class}`pikepdf.ContentStreamInstruction` now raises `RecursionError` for a
   deeply nested operand instead of crashing the interpreter. Such an operand
   can be built in Python one level at a time.
+- Fixed 1-bit `/Indexed` images over `/DeviceGray`: pixels that use palette entry 1
+  were extracted as black instead of that gray level.
 
 ## v10.18.4
 

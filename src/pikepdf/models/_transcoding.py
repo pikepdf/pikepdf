@@ -262,6 +262,11 @@ def fix_1bit_palette_image(
         output = _depalettize_cmyk(indices, palette)
         return Image.frombuffer('CMYK', im.size, data=output, decoder_name='raw')
     im = im.convert('P')
+    if base_mode == 'L':
+        # Pillow's palette modes have no gray raw mode that survives the 0/255
+        # indices below, so expand the gray palette to RGB.
+        palette = _make_rgb_palette(palette)
+        base_mode = 'RGB'
     if base_mode == 'RGB':
         # Pillow maps the two 1-bit levels to indices 0 and 255 during the
         # convert('P') above, so place palette entry 0 at index 0 and entry 1
@@ -273,13 +278,6 @@ def fix_1bit_palette_image(
         if len(palette) >= 6:
             expanded[255 * 3 : 256 * 3] = palette[3:6]
         im.putpalette(bytes(expanded), rawmode='RGB')
-    elif base_mode == 'L':
-        try:
-            im.putpalette(palette, rawmode='L')
-        except ValueError as e:
-            if 'unrecognized raw mode' in str(e):
-                rgb_palette = _make_rgb_palette(palette)
-                im.putpalette(rgb_palette, rawmode='RGB')
     else:
         # Fail loudly rather than return an unpalettized image, matching
         # image_from_buffer_and_palette (the 2/4/8-bit path).
