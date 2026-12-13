@@ -18,6 +18,9 @@ the architecture notes on thread safety.
 
 ## v10.18.5
 
+- Fixed extraction of 2- and 4-bit `/Indexed` images over `/DeviceCMYK` whose
+  rows end in a partial byte. Padding was read as pixels, shifting the colours
+  on subsequent rows.
 - Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` for a character
   code below the font's `/FirstChar`. It read `/Widths` from the end of the
   array, or raised `IndexError`, instead of using `/MissingWidth`. Codes above
