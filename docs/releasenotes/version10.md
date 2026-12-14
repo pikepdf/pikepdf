@@ -18,6 +18,10 @@ the architecture notes on thread safety.
 
 ## v10.18.5
 
+- Saving with `deterministic_id=True` no longer aborts the interpreter when
+  writing the output fails, for example on a full disk; it raises `OSError`
+  as other saves do. qpdf 12.4.3 turns on deterministic IDs when
+  `SOURCE_DATE_EPOCH` is set, so packagers saw this as a test failure. (#773)
 - Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` for a character
   code below the font's `/FirstChar`. It read `/Widths` from the end of the
   array, or raised `IndexError`, instead of using `/MissingWidth`. Codes above
