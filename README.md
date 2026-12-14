@@ -199,6 +199,8 @@ Python has several PDF libraries, each with different strengths. [pypdf](https:/
 
 * [PDFStitcher](https://github.com/cfcurtis/sewingutils) is a utility for stitching PDF pages into a single document (i.e. N-up or page imposition).
 
+* [ReadAnyDoc](https://github.com/arpitpatel25/ReadAnyDoc) is an open-source document parser that uses pikepdf to read fillable form fields, document properties, links and comments, and to write an invisible OCR text layer into a searchable copy of the input.
+
 ## Documentation
 
 Full documentation is available at [pikepdf.readthedocs.io](https://pikepdf.readthedocs.io/en/latest/). For the latest changes, see the [release notes](https://pikepdf.readthedocs.io/en/latest/releasenotes/index.html).
