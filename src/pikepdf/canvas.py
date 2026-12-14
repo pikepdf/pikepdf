@@ -407,6 +407,8 @@ class SimpleFont(DimensionedFont):
                 character (' '). May be negative.
         """
         width: int | Decimal = 0
+        chars = 0
+        spaces = 0
         ascii_space = ord(' ')
         if isinstance(text, str):
             text = self.encode(text)
@@ -415,12 +417,21 @@ class SimpleFont(DimensionedFont):
             # here. However, Simple Fonts are explicitly defined as using only
             # single-byte encodings (See 9.2.2), so this is safe. Composite fonts will
             # obviously require a more sophisticated implementation.
-            width += self.unscaled_char_width(byte) + char_spacing
+            width += self.unscaled_char_width(byte)
+            chars += 1
             if byte == ascii_space:
-                width += word_spacing
+                spaces += 1
         if isinstance(fontsize, float):
             fontsize = Decimal(fontsize)
-        return self.convert_width(width, fontsize)
+        # Only the glyph widths are in glyph space and scale with the font size.
+        # Character and word spacing are in unscaled text space (9.3.2, 9.3.3) and
+        # join the displacement after that scaling, per 9.4.4:
+        #   tx = ((w0 - Tj / 1000) * Tfs + Tc + Tw) * Th
+        return (
+            self.convert_width(width, fontsize)
+            + chars * char_spacing
+            + spaces * word_spacing
+        )
 
 
 def _parse_differences_map(diffmap: Array) -> Iterator[tuple[int, Name]]:

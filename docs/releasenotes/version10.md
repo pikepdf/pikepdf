@@ -28,6 +28,12 @@ the architecture notes on thread safety.
   `None` when not specified, `leading` returns 0, and character widths fall back
   to 0. Malformed `/Widths`, `/FirstChar`, `/Differences` and `/Font` resource
   entries are also handled instead of raising.
+- Fixed the `char_spacing` and `word_spacing` arguments of
+  {meth}`pikepdf.canvas.SimpleFont.text_width`, which were added to the glyph
+  widths before the conversion out of glyph space. Both are unscaled text space
+  quantities, so each came out scaled by the font size over 1000 -- at 12 pt, a
+  `char_spacing` of 2 widened the string by 0.12 pt instead of 2 pt per
+  character. They are now added after the conversion.
 - Setting {attr}`pikepdf.form.ChoiceField.value` on a field that is not
   editable and has a missing or malformed `/Opt` now raises `ValueError`,
   consistent with other invalid values, instead of `AttributeError` or

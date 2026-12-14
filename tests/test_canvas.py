@@ -227,6 +227,62 @@ class TestCharWidthOutsideWidthsRange:
         assert font.unscaled_char_width('A') == 600
 
 
+class TestTextWidthSpacing:
+    """Character and word spacing are unscaled text space, not glyph space."""
+
+    @pytest.fixture
+    def font(self):
+        # Every glyph in range is 500/1000 em, so the arithmetic is easy to read:
+        # at 12 pt each glyph advances 6 pt.
+        return SimpleFont(
+            pikepdf.Dictionary(
+                Type=Name.Font,
+                Subtype=Name.Type1,
+                BaseFont=Name.Test,
+                Encoding=Name.WinAnsiEncoding,
+                FirstChar=32,
+                LastChar=126,
+                Widths=[500] * 95,
+            )
+        )
+
+    def test_glyph_widths_alone(self, font):
+        assert font.text_width('AB CD', 12) == 30
+
+    def test_char_spacing_is_added_once_per_glyph(self, font):
+        # 9.4.4: tx = ((w0 - Tj / 1000) * Tfs + Tc + Tw) * Th -- Tc is not
+        # multiplied by the font size, so five glyphs add five times Tc.
+        assert font.text_width('AB CD', 12, char_spacing=Decimal(2)) == 30 + 5 * 2
+
+    def test_word_spacing_is_added_once_per_space(self, font):
+        assert font.text_width('AB CD', 12, word_spacing=Decimal(3)) == 30 + 1 * 3
+
+    def test_both_spacings_apply_to_the_space(self, font):
+        # The space takes Tc as a glyph and Tw as a space.
+        assert (
+            font.text_width(
+                'AB CD', 12, char_spacing=Decimal(2), word_spacing=Decimal(3)
+            )
+            == 30 + 5 * 2 + 1 * 3
+        )
+
+    def test_spacing_does_not_scale_with_font_size(self, font):
+        # Doubling the font size doubles the glyph half and leaves Tc alone.
+        at_12 = font.text_width('AB CD', 12, char_spacing=Decimal(2))
+        at_24 = font.text_width('AB CD', 24, char_spacing=Decimal(2))
+        assert at_12 == 30 + 10
+        assert at_24 == 60 + 10
+
+    def test_negative_char_spacing_tightens(self, font):
+        assert font.text_width('AB CD', 12, char_spacing=Decimal(-1)) == 30 - 5
+
+    def test_empty_string_is_zero(self, font):
+        assert (
+            font.text_width('', 12, char_spacing=Decimal(2), word_spacing=Decimal(3))
+            == 0
+        )
+
+
 def _bare_font(**kwargs):
     entries = dict(
         Type=Name.Font,
