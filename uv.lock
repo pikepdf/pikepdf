@@ -1496,7 +1496,7 @@ wheels = [
 
 [[package]]
 name = "pikepdf"
-version = "10.18.4"
+version = "10.18.5"
 source = { editable = "." }
 dependencies = [
     { name = "lxml" },
