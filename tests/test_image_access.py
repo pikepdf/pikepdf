@@ -2938,3 +2938,67 @@ def test_image_classes_report_public_module(name):
     cls = getattr(image_module, name)
     assert cls.__module__ == 'pikepdf.models.image'
     assert repr(cls) == f"<class 'pikepdf.models.image.{name}'>"
+
+
+# An Encapsulated PostScript header. Pillow's format sniffer identifies these
+# bytes as EPS, and its EPS plugin hands the PostScript to Ghostscript when the
+# image is loaded. EPS is not an image encoding a PDF can contain, so no image
+# stream may be decoded as one, whatever its bytes claim.
+_EPS_PAYLOAD = (
+    b'%!PS-Adobe-3.0 EPSF-3.0\n'
+    b'%%BoundingBox: 0 0 32 32\n'
+    b'%%EndComments\n'
+    b'0 0 moveto 32 32 lineto stroke\n'
+    b'showpage\n'
+)
+
+
+def test_eps_payload_is_identified_by_pillow():
+    # Guards the tests below: if Pillow ever stopped recognizing the payload,
+    # they would pass without proving anything.
+    with Image.open(BytesIO(_EPS_PAYLOAD)) as im:
+        assert im.format == 'EPS'
+
+
+def test_eps_bytes_declared_dctdecode_not_opened_as_eps(congress):
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    pim = PdfImage(xobj)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_dctdecode_with_smask_not_opened_as_eps(congress):
+    xobj, pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    xobj.SMask = pdf.make_stream(
+        b'\xff' * (xobj.Width * xobj.Height),
+        Type=Name.XObject,
+        Subtype=Name.Image,
+        Width=xobj.Width,
+        Height=xobj.Height,
+        ColorSpace=Name.DeviceGray,
+        BitsPerComponent=8,
+    )
+    pim = PdfImage(xobj)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_dctdecode_transcoded_not_opened_as_eps(congress):
+    # A non-default /ColorTransform routes the JPEG through the transcoding
+    # path, which has its own Image.open.
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.DCTDecode)
+    xobj.DecodeParms = Dictionary(ColorTransform=0)
+    pim = PdfImage(xobj)
+    assert pim._extract_direct(stream=BytesIO()) is None
+    with pytest.raises(PIL.UnidentifiedImageError):
+        pim.as_pil_image()
+
+
+def test_eps_bytes_declared_jpxdecode_not_opened_as_eps(congress):
+    xobj, _pdf = congress
+    xobj.write(_EPS_PAYLOAD, filter=Name.JPXDecode)
+    with pytest.raises(PIL.UnidentifiedImageError):
+        PdfImage(xobj)

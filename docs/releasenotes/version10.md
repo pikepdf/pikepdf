@@ -18,6 +18,15 @@ the architecture notes on thread safety.
 
 ## v10.18.5
 
+- Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction
+  no longer let the bytes of an image stream choose the Pillow decoder. Each
+  stream is now opened only as the format its filter declares: JPEG for
+  `/DCTDecode`, JPEG 2000 for `/JPXDecode`, and TIFF for the wrapper pikepdf
+  builds around `/CCITTFaxDecode` data. Before, a stream declared as JPEG or
+  JPEG 2000 that actually held EPS was opened by Pillow's EPS plugin, which
+  hands the PostScript to Ghostscript, if installed. Such streams now raise
+  `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
+  PNG or PBM.
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
