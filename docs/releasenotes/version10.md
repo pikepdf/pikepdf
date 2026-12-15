@@ -45,8 +45,11 @@ the architecture notes on thread safety.
   matrix combined with a `cm`, gave the wrong position for drawn objects. The
   `cm` matrix now premultiplies the current transformation matrix, as the PDF
   specification requires.
-- {func}`pikepdf.models.metadata.decode_pdf_date` now reads a date that ends with
-  null bytes, which some producers write. Previously it raised `ValueError`.
+- {func}`pikepdf.models.metadata.decode_pdf_date` now reads a date padded with
+  null bytes or white space, which some producers write. Previously it raised
+  `ValueError`, so the date was not copied to the XMP metadata, and
+  {attr}`pikepdf.Pdf.creation_date`, {attr}`pikepdf.Pdf.mod_date` and the PDF/A
+  date helpers failed on it too.
 - Setting {attr}`pikepdf.form.TextField.value` on a single-line field now drops
   a carriage return as well as a line feed. A field value separates its lines
   with CR, LF or CRLF, so text taken from a CRLF source left a CR in the field,
@@ -55,9 +58,6 @@ the architecture notes on thread safety.
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
   that sets RadiosInUnison and matched a combo box that does not.
-- A PDF date followed by whitespace, such as `D:20240102030405 `, is now read by
-  {func}`pikepdf.models.metadata.decode_pdf_date`, as one followed by a null byte
-  already is. It raised `ValueError`, so the date was not copied to the XMP metadata.
 
 ## v10.18.4
 
