@@ -2,6 +2,104 @@
 
 # PDF security
 
+This page covers the security properties of PDF files and how to handle
+untrusted ones with pikepdf. To report a vulnerability in pikepdf itself, see
+the project's [security policy](https://github.com/pikepdf/pikepdf/security/policy).
+
+(untrusted-pdfs)=
+
+## Processing untrusted PDFs
+
+PDFs are a common attack vector. pikepdf is often used to inspect, repair or
+clean a suspicious file before something riskier, such as a renderer, sees it.
+pikepdf parses attacker-controlled data with C++ code (its own bindings and
+libqpdf), and passes image data to Pillow and the C libraries it bundles. A
+bug in any of these can be reached by a crafted file.
+
+### Sandbox the work
+
+For untrusted input, run pikepdf in a separate process with limited privileges,
+memory and time, and no network access: a container, or a process restricted
+with seccomp or AppArmor. Treat a crash or timeout as a sign that the file is
+hostile, not as something to retry in the main process.
+
+### Expect denial of service
+
+The most common problem with hostile or badly damaged PDFs is denial of
+service: deep nesting, huge declared sizes, or streams that decompress to far
+more data than they occupy in the file. qpdf has defences against these, but
+some are off by default.
+
+qpdf always limits how deeply arrays and dictionaries may nest while parsing,
+which prevents stack overflows, and limits how many filters a stream may have.
+Its limits on how much memory decoding a stream may use (`flate_max_memory`,
+`dct_max_memory` and the others) default to no limit, so decoding a stream with
+{meth}`~pikepdf.Stream.read_bytes`, or saving with streams decompressed, can
+allocate as much memory as the stream expands to. Set limits that suit your
+workload with {func}`pikepdf.settings.set_qpdf_limits`:
+
+```python
+import pikepdf.settings
+
+pikepdf.settings.set_qpdf_limits(
+    flate_max_memory=256 * 1024 * 1024,
+    dct_max_memory=256 * 1024 * 1024,
+    png_max_memory=256 * 1024 * 1024,
+    run_length_max_memory=256 * 1024 * 1024,
+    tiff_max_memory=256 * 1024 * 1024,
+)
+```
+
+Decoding a stream that exceeds a limit raises an exception instead of
+allocating more memory. The limits apply to the whole process, so set them once
+at startup.
+
+:::{note}
+pikepdf 11 will set fixed default limits on stream decoding. That could break
+code that legitimately decodes very large streams, so pikepdf 10 leaves the
+limits off and it is up to you to set them.
+:::
+
+Image extraction has a separate limit on the number of pixels in one image; see
+{ref}`image-decompression-bombs`. Images that pikepdf hands to Pillow are also
+subject to Pillow's own defences, and everything in Pillow's
+[security handbook](https://pillow.readthedocs.io/en/latest/handbook/security.html)
+applies to them.
+
+### Don't walk the object graph recursively
+
+The objects in a PDF form a graph that can contain cycles, by design or by
+malice. pikepdf defends against cyclic data throughout: its page tree, outline,
+name tree, number tree, resource and image lookups all detect loops. Your own
+code must do the same. A recursive function that follows every reference will
+eventually loop forever, exhaust the stack, or visit shared objects an
+exponential number of times.
+
+Use the methods that walk the graph for you, such as
+{meth}`pikepdf.Pdf.content_scopes` and {attr}`pikepdf.Pdf.objects`, or record
+what you have visited with {class}`pikepdf.ObjectSet`. See
+{ref}`walking-object-graphs`.
+
+### XML metadata
+
+pikepdf parses XMP metadata with entity resolution and network access disabled,
+so a PDF cannot use its metadata to read local files or make network requests
+(XML external entity attacks).
+
+### Opening and saving does not sanitize
+
+pikepdf never runs JavaScript, follows actions or renders content. It also
+does not remove them: a file you open and save keeps its JavaScript, embedded
+files and other active content. To remove such content, use the helpers in
+{mod}`pikepdf.sanitize`, and read {ref}`sanitize` for what they can and cannot
+achieve.
+
+### Keep dependencies current
+
+pikepdf's binary wheels bundle libqpdf and the libraries it uses. Pillow and
+lxml bundle their own C libraries. A vulnerability in any of them is fixed by
+upgrading, so keep all three current.
+
 ## Password security
 
 Password security in PDFs is widely supported, including by pikepdf. Unfortunately,

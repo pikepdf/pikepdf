@@ -321,5 +321,5 @@ the PDF to images and rebuilding it, sandboxing, and size/structure limits. And
 always validate the result against the threat you are actually trying to defend
 against.
 
-See also {ref}`security` for notes on PDF password security and content
-restrictions.
+See also {ref}`untrusted-pdfs` for sandboxing and resource limits, and
+{ref}`security` for notes on PDF password security and content restrictions.
