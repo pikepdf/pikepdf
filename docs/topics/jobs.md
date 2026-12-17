@@ -234,7 +234,9 @@ JobBuilder().input('in.pdf').check().run()
 
 Machine-readable output is separate. A `--json` job with no output filename
 still writes the JSON document to standard output; configuring a logging
-handler does not redirect it.
+handler does not redirect it. qpdf writes to the process's standard output
+directly, not through `sys.stdout`, so `contextlib.redirect_stdout` does
+not capture it.
 
 ## Relationship to the qpdf command line
 
