@@ -3002,3 +3002,70 @@ def test_eps_bytes_declared_jpxdecode_not_opened_as_eps(congress):
     xobj.write(_EPS_PAYLOAD, filter=Name.JPXDecode)
     with pytest.raises(PIL.UnidentifiedImageError):
         PdfImage(xobj)
+
+
+def _png_up_predict(raw: bytes, stride: int) -> bytes:
+    # Encode rows with PNG filter type 2 (Up): each byte minus the byte above.
+    out = bytearray()
+    prev = bytes(stride)
+    for y in range(len(raw) // stride):
+        row = raw[y * stride : (y + 1) * stride]
+        out.append(2)
+        out += bytes((a - b) & 0xFF for a, b in zip(row, prev, strict=True))
+        prev = row
+    return bytes(out)
+
+
+@pytest.mark.parametrize('predictor', [False, True])
+@pytest.mark.parametrize(
+    'mode,colorspace,bpc,colors',
+    [
+        ('RGB', Name.DeviceRGB, 8, 3),
+        ('L', Name.DeviceGray, 8, 1),
+        ('1', Name.DeviceGray, 1, 1),
+    ],
+)
+def test_flate_image_roundtrip(mode, colorspace, bpc, colors, predictor):
+    # FlateDecode images are not extracted directly; they are transcoded from
+    # raw pixels and must not be routed through a format-pinned Image.open.
+    width, height = 37, 23
+    src = Image.effect_noise((width, height), 80).convert(mode)
+    raw = src.tobytes()
+    stride = ceil(width * colors * bpc / 8)
+
+    pdf = pikepdf.new()
+    xobj = Stream(
+        pdf,
+        b'',
+        Type=Name.XObject,
+        Subtype=Name.Image,
+        Width=width,
+        Height=height,
+        BitsPerComponent=bpc,
+        ColorSpace=colorspace,
+    )
+    if predictor:
+        xobj.write(
+            zlib.compress(_png_up_predict(raw, stride)),
+            filter=Name.FlateDecode,
+            decode_parms=Dictionary(
+                Predictor=15, Colors=colors, BitsPerComponent=bpc, Columns=width
+            ),
+        )
+    else:
+        xobj.write(zlib.compress(raw), filter=Name.FlateDecode)
+
+    pim = PdfImage(xobj)
+    assert pim._extract_direct(stream=BytesIO()) is None
+
+    with pim.as_pil_image() as im:
+        assert im.mode == mode
+        assert im.size == (width, height)
+        assert im.tobytes() == raw
+
+    bio = BytesIO()
+    assert pim.extract_to(stream=bio) == '.png'
+    bio.seek(0)
+    with Image.open(bio) as reopened:
+        assert reopened.format == 'PNG'
+        assert reopened.convert(mode).tobytes() == raw
