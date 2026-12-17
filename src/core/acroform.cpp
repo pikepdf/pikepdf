@@ -25,10 +25,10 @@ void init_acroform(py::module_ &m)
         .value("btn_no_toggle_off", pdf_form_field_flag_e::ff_btn_no_toggle_off)
         .value("btn_radio", pdf_form_field_flag_e::ff_btn_radio)
         .value("btn_pushbutton", pdf_form_field_flag_e::ff_btn_pushbutton)
-        // ISO 32000-1 Table 228 puts RadiosInUnison at bit position 26, where
-        // Table 229 also puts the text field flag RichText. qpdf's
+        // ISO 32000-1 Table 226 puts RadiosInUnison at bit position 26, where
+        // Table 228 also puts the text field flag RichText. qpdf's
         // ff_btn_radios_in_unison is 1 << 17, which is ff_ch_combo's bit, so the
-        // value is spelled out here rather than taken from qpdf.
+        // value is spelled out here rather than taken from qpdf (qpdf/qpdf#1839).
         .value("btn_radios_in_unison", static_cast<pdf_form_field_flag_e>(1 << 25))
         .value("tx_multiline", pdf_form_field_flag_e::ff_tx_multiline)
         .value("tx_password", pdf_form_field_flag_e::ff_tx_password)

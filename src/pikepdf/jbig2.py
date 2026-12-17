@@ -131,7 +131,9 @@ class JBIG2Decoder(JBIG2DecoderInterface):
                 raise DataDecodingError(msg) from e
             from PIL import Image
 
-            with Image.open(output_path) as im:
+            # jbig2dec writes PNG as asked, or PBM if it was built without
+            # libpng. Accept only those, never a format sniffed from the bytes.
+            with Image.open(output_path, formats=('PNG', 'PPM')) as im:
                 return im.tobytes()
 
     def _version(self) -> Version | None:
