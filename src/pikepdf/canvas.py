@@ -401,10 +401,10 @@ class SimpleFont(DimensionedFont):
             text: The string to check
             fontsize: The target font size in text-space units. (Assuming text space
                 isn't being scaled, this means the font size in points.)
-            char_spacing: Additional space that will be added between each character.
-                May be negative.
-            word_spacing: Additional space that will be added after each ASCII space
-                character (' '). May be negative.
+            char_spacing: Character spacing (Tc), in unscaled text space units,
+                added after every character including the last. May be negative.
+            word_spacing: Word spacing (Tw), in unscaled text space units, added
+                after each ASCII space character (' '). May be negative.
         """
         width: int | Decimal = 0
         chars = 0
