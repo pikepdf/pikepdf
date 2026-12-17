@@ -651,31 +651,15 @@ def test_noncombed_text_allows_missing_and_zero_max_length(max_length, expected)
 
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
 def test_combed_text_inherits_max_length_through_direct_parents(conversion_mode):
-    with Pdf.new(conversion_mode=conversion_mode) as pdf:
-        page = pdf.add_blank_page()
-        ancestor = pdf.make_indirect(
-            Dictionary(
-                T=String('parent'),
-                FT=Name.Tx,
-                Ff=int(FormFieldFlag.tx_comb),
-                MaxLen=4,
-            )
-        )
-        middle = Dictionary(Parent=ancestor)
-        parent = Dictionary(Parent=middle)
-        widget = pdf.make_indirect(
-            Dictionary(
-                Subtype=Name.Widget,
-                T=String('code'),
-                Parent=parent,
-                P=page.obj,
-                Rect=[0, 0, 120, 20],
-            )
-        )
-        page.obj.Annots = Array([widget])
-        pdf.Root.AcroForm = Dictionary(Fields=[widget])
-
+    # /Kids holds indirect references (ISO 32000-2, Table 226), so no
+    # conforming file links fields through direct dictionaries. Build a
+    # conforming form, then splice direct links between the field and its
+    # parent to exercise pikepdf's own /MaxLen walk.
+    with _make_text_field_pdf(4, combed=True, conversion_mode=conversion_mode) as pdf:
         field = Form(pdf)['parent.code']
+        ancestor = field.obj.Parent
+        field.obj.Parent = Dictionary(Parent=Dictionary(Parent=ancestor))
+
         assert field.is_combed
         assert not field.obj.Parent.is_indirect
         assert not field.obj.Parent.Parent.is_indirect

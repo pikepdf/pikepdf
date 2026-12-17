@@ -543,8 +543,9 @@ class PdfImage(PdfImageBase):
             # govern. Pillow checks the size inside Image.open before decoding
             # any pixels; we suppress its own gate and apply our equivalent check
             # against the real decoded dimensions, raising pikepdf's types.
+            pil_format = _extract.PIL_FORMAT_FOR_DIRECT_EXTENSION[direct_extraction]
             with _pillow_pixel_limit(None):
-                im = Image.open(bio)
+                im = Image.open(bio, formats=(pil_format,))
             self._check_pixels(im.width, im.height)
         else:
             # The transcoding path allocates buffers sized from the declared
