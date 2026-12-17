@@ -79,7 +79,7 @@ from pikepdf import Pdf, PdfImage
 
 with Pdf.open('document.pdf') as pdf:
     for page in pdf.pages:
-        for name, raw_image in page.images.items():
+        for name, raw_image in page.get_images().items():
             image = PdfImage(raw_image)
             image.extract_to(fileprefix='output')
 ```
