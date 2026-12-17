@@ -82,7 +82,6 @@ SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
 
 [[annotations]]
 path = [
-    ".git_archival.txt",
     "REUSE.toml",
     "docs/**",
     "tests/resources/1biticc.pdf",
