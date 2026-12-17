@@ -143,8 +143,8 @@ def test_radio_button(form):
 def test_radios_in_unison_flag_bit(form):
     """RadiosInUnison is bit position 26, not 18.
 
-    ISO 32000-1 Table 228 (field flags specific to button fields) puts
-    RadiosInUnison at bit position 26, which Table 229 also gives to the text
+    ISO 32000-1 Table 226 (field flags specific to button fields) puts
+    RadiosInUnison at bit position 26, which Table 228 also gives to the text
     field flag RichText. qpdf's ff_btn_radios_in_unison is 1 << 17, i.e. bit
     position 18, which belongs to the choice field flag Combo.
     """

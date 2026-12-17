@@ -4,7 +4,6 @@
 *.pdf	binary
 *.png	binary
 *.jpg	binary
-.git_archival.txt   export-subst
 
 # License texts must reach wheels byte-for-byte identical to what upstream
 # publishes, so a compliance reviewer can hash them against the original.

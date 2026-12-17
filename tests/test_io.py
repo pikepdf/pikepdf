@@ -926,19 +926,28 @@ def test_save_to_file_object_mid_file(sandwich, tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason="needs RLIMIT_FSIZE semantics")
-def test_save_to_file_object_write_error(resources, tmp_path):
+@pytest.mark.parametrize('deterministic_id', [False, True])
+@pytest.mark.parametrize('target', ['file_object', 'path'])
+def test_save_write_error(resources, tmp_path, target, deterministic_id):
+    # With a deterministic ID, qpdf finishes its output pipeline while the
+    # write error unwinds, so flushing the output fails a second time; that
+    # must not abort the process.
+    out = str(tmp_path / 'out.pdf')
+    if target == 'file_object':
+        save = f"pdf.save(open({out!r}, 'wb'), deterministic_id={deterministic_id})"
+    else:
+        save = f"pdf.save({out!r}, deterministic_id={deterministic_id})"
     script = f"""
 import errno, resource, signal
 import pikepdf
 signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, (1000, 1000))
 with pikepdf.open({str(resources / 'sandwich.pdf')!r}) as pdf:
-    with open({str(tmp_path / 'out.pdf')!r}, 'wb') as f:
-        try:
-            pdf.save(f)
-        except OSError as e:
-            assert e.errno == errno.EFBIG, e
-            print('OK')
+    try:
+        {save}
+    except OSError as e:
+        assert e.errno == errno.EFBIG, e
+        print('OK')
 """
     result = subprocess.run(
         [sys.executable, '-c', script], capture_output=True, text=True, check=False

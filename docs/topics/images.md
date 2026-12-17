@@ -148,6 +148,8 @@ mask, with transparency effects. pikepdf can only extract the images
 themselves, not rasterize them exactly as they would appear in a PDF viewer. In
 the vast majority of cases, however, the image can be extracted as it appears.
 
+(image-decompression-bombs)=
+
 ## Limiting image size (decompression bombs)
 
 A hostile PDF can declare an image with enormous `/Width` and `/Height` while

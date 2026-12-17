@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <climits>
+#include <exception>
 
 #ifdef _WIN32
 #    include <io.h>
@@ -48,9 +49,26 @@ void Pl_PythonOutput::write(const unsigned char *buf, size_t len)
     }
 }
 
+// qpdf may finish an output pipeline from a destructor while a write error
+// unwinds, as QPDFWriter does when it computes a deterministic ID. A second
+// error thrown there would call std::terminate. The error already propagating
+// reports the failure, so flushing is best-effort in that case.
+static bool unwinding()
+{
+    return std::uncaught_exceptions() > 0;
+}
+
 void Pl_PythonOutput::finish()
 {
     py::gil_scoped_acquire gil;
+    if (unwinding()) {
+        py::error_scope scope;
+        try {
+            stream_.attr("flush")();
+        } catch (...) {
+        }
+        return;
+    }
     stream_.attr("flush")();
 }
 
@@ -68,6 +86,13 @@ void Pl_FdOutput::write(const unsigned char *buf, size_t len)
 
 void Pl_FdOutput::finish()
 {
+    if (unwinding()) {
+        try {
+            flush_buffer();
+        } catch (...) {
+        }
+        return;
+    }
     flush_buffer();
 }
 

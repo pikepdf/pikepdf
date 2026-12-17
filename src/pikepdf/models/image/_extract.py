@@ -149,6 +149,19 @@ def extract_direct(
     return None
 
 
+# The Pillow format to decode each direct-extraction file type with. Pillow
+# otherwise picks a decoder by sniffing the bytes, so a stream that declares a
+# PDF filter but holds some other format (e.g. EPS, which Pillow hands to
+# Ghostscript) would be decoded as that format. Only the encodings a PDF image
+# stream can carry are listed: the bytes must match what the filter declares.
+# '.tif' is a TIFF wrapper pikepdf builds around /CCITTFaxDecode data.
+PIL_FORMAT_FOR_DIRECT_EXTENSION: dict[str, str] = {
+    '.jpg': 'JPEG',
+    '.jp2': 'JPEG2000',
+    '.tif': 'TIFF',
+}
+
+
 def extract_direct_jpx(
     pim: PdfImage, *, stream: BinaryIO, apply_decode_array: bool = True
 ) -> str | None:
@@ -305,7 +318,7 @@ def _transcoded_jpeg(pim: PdfImage) -> Image.Image:
     if filters != ['/DCTDecode']:
         raise UnsupportedImageTypeError(repr(pim) + ", " + repr(pim.obj))
     with _pillow_pixel_limit(None):
-        im = Image.open(BytesIO(data))
+        im = Image.open(BytesIO(data), formats=('JPEG',))
         im.load()
     return im
 
