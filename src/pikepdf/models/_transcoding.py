@@ -240,6 +240,9 @@ def image_from_buffer_and_palette(
         from PIL import Image
 
         # Pillow does not support CMYK with palettes; convert manually
+        if stride > size[0]:
+            # Drop unpacked row padding before treating each byte as a palette index.
+            buffer = image_from_byte_buffer(buffer, size, stride).tobytes()
         output = _depalettize_cmyk(buffer, palette)
         im = Image.frombuffer('CMYK', size, data=output, decoder_name='raw')
     else:

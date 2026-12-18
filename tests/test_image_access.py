@@ -1699,6 +1699,30 @@ def test_palette_nonrgb(base_factory, hival, bits, palette, expect_type, expect_
     assert pim.mode == expect_mode
 
 
+@pytest.mark.parametrize(
+    'bits, packed',
+    [(2, bytes([0x18, 0xE4])), (4, bytes([0x01, 0x20, 0x32, 0x10]))],
+)
+def test_palette_cmyk_padded_rows(bits, packed):
+    # Each three-pixel row ends with an unused sample at the byte boundary.
+    pdf = pikepdf.new()
+    imobj = Stream(
+        pdf,
+        packed,
+        BitsPerComponent=bits,
+        ColorSpace=Array([Name.Indexed, Name.DeviceCMYK, 3, CMYK_PALETTE]),
+        Width=3,
+        Height=2,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    im = PdfImage(imobj).as_pil_image()
+    assert im.mode == 'CMYK'
+    assert im.tobytes() == (
+        CMYK_RED + CMYK_GREEN + CMYK_BLUE + CMYK_PINK + CMYK_BLUE + CMYK_GREEN
+    )
+
+
 def test_palette_1bit_cmyk():
     # A 1-bit /Indexed image over a /DeviceCMYK base must apply its palette.
     # 8x1 pixels alternating index 0,1 packed MSB-first (0b01010101) into one
