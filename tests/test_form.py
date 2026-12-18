@@ -360,7 +360,15 @@ def test_extended_appearance_generator_combed_text(va210966):
     assert b"] TJ" in stream
 
 
-def _make_text_field_pdf(max_length, *, combed, conversion_mode, child_max_length=None):
+def _make_text_field_pdf(
+    max_length,
+    *,
+    combed,
+    conversion_mode,
+    child_max_length=None,
+    multiline=False,
+    da='/Helv 12 Tf 0 g',
+):
     with Pdf.new() as pdf:
         page = pdf.add_blank_page()
         parent = pdf.make_indirect(Dictionary(FT=Name.Tx, T=String('parent')))
@@ -368,6 +376,8 @@ def _make_text_field_pdf(max_length, *, combed, conversion_mode, child_max_lengt
             parent.MaxLen = max_length
         if combed:
             parent.Ff = int(FormFieldFlag.tx_comb)
+        if multiline:
+            parent.Ff = int(FormFieldFlag.tx_multiline)
 
         descriptor = pdf.make_indirect(
             Dictionary(
@@ -422,7 +432,7 @@ def _make_text_field_pdf(max_length, *, combed, conversion_mode, child_max_lengt
         pdf.Root.AcroForm = pdf.make_indirect(
             Dictionary(
                 Fields=[parent],
-                DA=String('/Helv 12 Tf 0 g'),
+                DA=String(da),
                 DR=resources,
                 NeedAppearances=False,
             )
@@ -480,6 +490,40 @@ def test_combed_text_inherits_max_length(
             assert f'({value[expected_limit]})'.encode() not in stream
         elif text_appearance_generator is DefaultAppearanceStreamGenerator:
             assert f'({expected_text}) Tj'.encode() in stream
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize('zero', ['0', '0.0', '.0', '0.00', '0 ', '00'])
+def test_multiline_auto_size_reads_zero_as_a_number_not_a_spelling(
+    conversion_mode, zero
+):
+    # A zero font size in the /DA means auto-size (12.7.4.3), which the extended
+    # generator stands 11pt in for. The substitution used to be made by replacing
+    # b'0 Tf' in the DA's bytes, and zero has more than one spelling: '0.0', '.0' and
+    # '0.00' came out as 0.11, .11 and 0.011, and '0  Tf' matched nothing and kept the
+    # zero, so the text was drawn at a fraction of the size its own layout had been
+    # measured for, or left for the viewer to size. '0' and '00' did get 11pt, but
+    # every spelling had its DA rewritten in the stream, which is checked below.
+    with _make_text_field_pdf(
+        None,
+        combed=False,
+        conversion_mode=conversion_mode,
+        multiline=True,
+        da=f'/Helv {zero} Tf 0 g',
+    ) as pdf:
+        form = Form(pdf, ExtendedAppearanceStreamGenerator)
+        field = form['parent.code']
+        field.value = 'AB AB'
+
+        appearance = field.obj.AP.N
+        sizes = [
+            Decimal(pikepdf.unbox(inst.operands[1]))
+            for inst in pikepdf.parse_content_stream(appearance, 'Tf')
+        ]
+        # -- the last Tf is the one in effect when the text is shown --
+        assert sizes[-1] == 11
+        # -- and the file's own default appearance is carried through untouched --
+        assert field.default_appearance in appearance.read_bytes()
 
 
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])

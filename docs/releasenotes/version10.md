@@ -16,6 +16,15 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now substitutes its
+  stand-in size for an auto-sized (zero) `/DA` font size whatever the number's
+  spelling. The substitution replaced the bytes `0 Tf` in the default appearance,
+  so a size written `0.0`, `.0` or `0.00` became 0.11, .11 or 0.011, and text was
+  drawn at a fraction of the size its layout had been measured for. A size
+  separated from its operator by more than one space was not substituted at all.
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction

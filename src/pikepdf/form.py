@@ -1041,6 +1041,7 @@ class _DaInfo:
             )
         # Load styling information from the DA
         font_family_obj, font_size_obj = tf_inst.operands
+        font_family = cast(Name, font_family_obj)
         font_size: Decimal
         if font_size_obj == 0:
             # It is allowed for the font_size to be zero, which is supposed to indicate
@@ -1048,13 +1049,21 @@ class _DaInfo:
             # of the actual text and scale it to fit in the bounding box. I feel like
             # supporting this is out of scope for now, but it could be supported in the
             # future. For now, we'll pretend it was 11pt.
-            da = da.replace(b'0 Tf', b'11 Tf')
+            #
+            # The size is appended as an operator of its own rather than patched into
+            # the DA's bytes. Zero is a number, not a spelling: `0.0`, `.0` and `0.00`
+            # all reach this branch, and replacing the literal b'0 Tf' in them yields
+            # 0.11, .11 and 0.011 -- text drawn at a fraction of the size the layout
+            # below is measured for. A later Tf wins, so this sets the size whatever
+            # the file wrote.
             font_size = Decimal(11)
+            substitution = ContentStreamBuilder()
+            substitution.set_text_font(font_family, font_size)
+            da = da + b'\n' + substitution.build()
         else:
             # In explicit conversion mode the operand is a pikepdf.Integer or Real,
             # which Decimal() refuses, so unbox it to an int or Decimal first.
             font_size = Decimal(unbox(font_size_obj))
-        font_family = cast(Name, font_family_obj)
         font = SimpleFont.load(font_family, field.default_resources)
         matrix: Matrix | None = (
             cast(Matrix, tm_inst.operands[0]) if tm_inst is not None else None
