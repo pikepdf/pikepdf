@@ -18,28 +18,32 @@ the architecture notes on thread safety.
 
 ## v10.18.6
 
-- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now substitutes its
-  stand-in size for an auto-sized (zero) `/DA` font size whatever the number's
-  spelling. The substitution replaced the bytes `0 Tf` in the default appearance,
-  so a size written `0.0`, `.0` or `0.00` became 0.11, .11 or 0.011, and text was
-  drawn at a fraction of the size its layout had been measured for. A size
-  separated from its operator by more than one space was not substituted at all.
-- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` no longer measures a line
-  of a multiline text field as one space wider than the line it draws. A space belongs
-  between two words, but one was charged ahead of each line's first word, so a word
-  that would have fit was wrapped to the next line, and a line that had nothing on it
-  yet wrapped to an empty line before its first word.
-- {func}`pikepdf.models.metadata.decode_pdf_date` now also reads a date padded
-  with white space or null bytes at either end, which some producers write.
-  Such a date raised `ValueError`, so it was not copied to the XMP metadata, and
-  {attr}`pikepdf.Pdf.creation_date`, {attr}`pikepdf.Pdf.mod_date` and the PDF/A
-  date helpers failed on it too.
 - Fixed the `char_spacing` and `word_spacing` arguments of
   {meth}`pikepdf.canvas.SimpleFont.text_width`, which were added to the glyph
   widths before the conversion out of glyph space. Both are unscaled text space
   quantities, so each came out scaled by the font size over 1000 -- at 12 pt, a
   `char_spacing` of 2 widened the string by 0.12 pt instead of 2 pt per
   character. They are now added after the conversion.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now substitutes its
+  stand-in size for an auto-sized (zero) `/DA` font size whatever the number's
+  spelling. The substitution replaced the bytes `0 Tf` in the default appearance,
+  so a size written `0.0`, `.0` or `0.00` became 0.11, .11 or 0.011, and text was
+  drawn at a fraction of the size its layout had been measured for. A size
+  separated from its operator by more than one space was not substituted at all.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` no longer measures a
+  line of a multiline text field as one space wider than the line it draws. A
+  space belongs between two words, but one was charged ahead of each line's
+  first word, so a word that would have fit was wrapped to the next line, and a
+  line that had nothing on it yet wrapped to an empty line before its first
+  word.
+- Fixed extraction of 2- and 4-bit `/Indexed` images over `/DeviceCMYK` whose
+  rows end in a partial byte. Padding was read as pixels, shifting the colours
+  on subsequent rows.
+- {func}`pikepdf.models.metadata.decode_pdf_date` now also reads a date padded
+  with white space or null bytes at either end, which some producers write.
+  Such a date raised `ValueError`, so it was not copied to the XMP metadata, and
+  {attr}`pikepdf.Pdf.creation_date`, {attr}`pikepdf.Pdf.mod_date` and the PDF/A
+  date helpers failed on it too.
 
 ## v10.18.5
 
@@ -56,9 +60,6 @@ the architecture notes on thread safety.
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
   `SOURCE_DATE_EPOCH` is set, so packagers saw this as a test failure. (#773)
-- Fixed extraction of 2- and 4-bit `/Indexed` images over `/DeviceCMYK` whose
-  rows end in a partial byte. Padding was read as pixels, shifting the colours
-  on subsequent rows.
 - Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` for a character
   code below the font's `/FirstChar`. It read `/Widths` from the end of the
   array, or raised `IndexError`, instead of using `/MissingWidth`. Codes above
