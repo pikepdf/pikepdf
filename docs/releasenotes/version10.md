@@ -34,6 +34,12 @@ the architecture notes on thread safety.
   Such a date raised `ValueError`, so it was not copied to the XMP metadata, and
   {attr}`pikepdf.Pdf.creation_date`, {attr}`pikepdf.Pdf.mod_date` and the PDF/A
   date helpers failed on it too.
+- Fixed the `char_spacing` and `word_spacing` arguments of
+  {meth}`pikepdf.canvas.SimpleFont.text_width`, which were added to the glyph
+  widths before the conversion out of glyph space. Both are unscaled text space
+  quantities, so each came out scaled by the font size over 1000 -- at 12 pt, a
+  `char_spacing` of 2 widened the string by 0.12 pt instead of 2 pt per
+  character. They are now added after the conversion.
 
 ## v10.18.5
 
