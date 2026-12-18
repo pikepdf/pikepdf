@@ -271,6 +271,11 @@ def test_decode_pdf_date():
             datetime(2018, 1, 1, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))),
         ),
         ('D:20180101010101Z\0', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z ', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z\r\n', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z\t', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        ('D:20180101010101Z\f', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
+        (' D:20180101010101Z', datetime(2018, 1, 1, 1, 1, 1, tzinfo=UTC)),
     ]
     for s, d in VALS:
         assert decode_pdf_date(s) == d
@@ -376,9 +381,26 @@ def test_reduced_precision_date_xmp_from_docinfo():
         ('D:1999', '1999'),
         ('D:200001', '2000-01'),
         ('D:20000131', '2000-01-31'),
+        ('D:202401 ', '2024-01'),
+        (' D:2024\0', '2024'),
+        ('D:20240131\r\n', '2024-01-31'),
     ]
     for docinfo_val, xmp_val in VALS:
         assert DateConverter.xmp_from_docinfo(docinfo_val) == xmp_val
+
+
+@pytest.mark.parametrize(
+    'docinfo_val, xmp_val',
+    [
+        ('D:202401 ', '2024-01'),
+        (' D:20240102030405Z\f', '2024-01-02T03:04:05+00:00'),
+    ],
+)
+def test_padded_date_docinfo_to_metadata(trivial, docinfo_val, xmp_val):
+    trivial.docinfo[Name.CreationDate] = docinfo_val
+    with trivial.open_metadata(update_docinfo=False) as meta:
+        meta.load_from_docinfo(trivial.docinfo, raise_failure=True)
+        assert meta['xmp:CreateDate'] == xmp_val
 
 
 def test_reduced_precision_date_roundtrip():

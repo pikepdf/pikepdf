@@ -72,6 +72,15 @@ _re_pdf_date = re.compile(
 )
 
 
+def _strip_pdf_date(s: str) -> str:
+    """Remove the padding around a PDF date.
+
+    Some producers write the terminating null byte of a C string, or pad the
+    string with the white-space characters of ISO 32000-2, Table 1.
+    """
+    return s.strip('\0\t\n\f\r ')
+
+
 def decode_pdf_date(s: str) -> datetime:
     """Decode a pdfmark date to a Python datetime object.
 
@@ -81,8 +90,7 @@ def decode_pdf_date(s: str) -> datetime:
     """
     if isinstance(s, String):
         s = str(s)
-    # Some producers write the terminating null byte of a C string
-    m = _re_pdf_date.fullmatch(s.rstrip('\0'))
+    m = _re_pdf_date.fullmatch(_strip_pdf_date(s))
     if m is None:
         raise ValueError(f"Date string does not match any known format: {s}")
     tz: timezone | None = None
@@ -202,7 +210,7 @@ class DateConverter(Converter):
             docinfo_val = str(docinfo_val)
         if docinfo_val == '':
             return ''
-        val = docinfo_val[2:] if docinfo_val.startswith('D:') else docinfo_val
+        val = _strip_pdf_date(docinfo_val).removeprefix('D:')
         if len(val) in (4, 6, 8) and val.isdigit():
             # Reduced precision: keep year, year-month, or date only as is
             return '-'.join(filter(None, (val[:4], val[4:6], val[6:8])))

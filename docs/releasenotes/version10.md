@@ -29,6 +29,11 @@ the architecture notes on thread safety.
   between two words, but one was charged ahead of each line's first word, so a word
   that would have fit was wrapped to the next line, and a line that had nothing on it
   yet wrapped to an empty line before its first word.
+- {func}`pikepdf.models.metadata.decode_pdf_date` now also reads a date padded
+  with white space or null bytes at either end, which some producers write.
+  Such a date raised `ValueError`, so it was not copied to the XMP metadata, and
+  {attr}`pikepdf.Pdf.creation_date`, {attr}`pikepdf.Pdf.mod_date` and the PDF/A
+  date helpers failed on it too.
 
 ## v10.18.5
 
