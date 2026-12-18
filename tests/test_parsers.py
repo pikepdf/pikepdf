@@ -293,6 +293,22 @@ def test_end_inline_parse():
     assert unparse_content_stream(cs).split() == stream.split()
 
 
+@pytest.mark.parametrize(
+    'content, operators, expected',
+    [
+        (b'q BI EI Q', '', [Operator('q'), Operator('Q')]),
+        (b'BI EI', 'BI ID EI', []),
+        (b'BI /W 1 EI', '', []),
+        (b'BI q EI Q', '', [Operator('Q')]),
+    ],
+)
+def test_malformed_inline_image_is_ignored(content, operators, expected):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(content)
+    cs = parse_content_stream(stream, operators=operators)
+    assert [instruction.operator for instruction in cs] == expected
+
+
 class TestMalformedContentStreamInstructions:
     def test_rejects_not_list_of_pairs(self):
         with pytest.raises(PdfParsingError):
