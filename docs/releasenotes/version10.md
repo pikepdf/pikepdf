@@ -24,6 +24,11 @@ the architecture notes on thread safety.
   so a size written `0.0`, `.0` or `0.00` became 0.11, .11 or 0.011, and text was
   drawn at a fraction of the size its layout had been measured for. A size
   separated from its operator by more than one space was not substituted at all.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` no longer measures a line
+  of a multiline text field as one space wider than the line it draws. A space belongs
+  between two words, but one was charged ahead of each line's first word, so a word
+  that would have fit was wrapped to the next line, and a line that had nothing on it
+  yet wrapped to an empty line before its first word.
 
 ## v10.18.5
 
