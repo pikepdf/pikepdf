@@ -654,6 +654,11 @@ def test_checker_parse_problems():
         check_stream(b'1 2')
 
 
+def test_checker_malformed_inline_image():
+    assert check_stream(b'BI EI') == ([], 0)
+    assert check_stream(b'BI /W 1 EI') == ([], 0)
+
+
 _DEEP = 65
 
 
