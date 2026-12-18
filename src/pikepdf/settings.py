@@ -156,11 +156,20 @@ def disable_qpdf_default_limits() -> None:
 
 
 def qpdf_limit_errors() -> int:
-    """Return how many times any qpdf global limit has been exceeded.
+    """Return how many times certain qpdf global limits have been exceeded.
 
     The count covers the whole process since startup and never decreases,
     which makes it useful for noticing that a limit was hit when qpdf only
     issued a warning, such as content stream parsing stopping at
     ``parser_max_errors``.
+
+    Only the parser limits (``parser_max_nesting``, ``parser_max_errors``,
+    ``parser_max_container_size`` and ``parser_max_container_size_damaged``)
+    and ``max_stream_filters`` are counted. The stream decoding memory limits
+    (``flate_max_memory``, ``dct_max_memory`` and the others) and
+    ``doc_max_warnings`` are not. Exceeding a decoding limit raises an
+    exception when you decode a stream directly, or adds a warning to
+    :meth:`pikepdf.Pdf.get_warnings` when qpdf writes the stream undecoded
+    during a save.
     """
     return _get_qpdf_global('limit_errors')

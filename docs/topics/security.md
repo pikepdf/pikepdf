@@ -50,9 +50,12 @@ pikepdf.settings.set_qpdf_limits(
 )
 ```
 
-Decoding a stream that exceeds a limit raises an exception instead of
-allocating more memory. The limits apply to the whole process, so set them once
-at startup.
+Decoding a stream that exceeds a limit, for example with
+{meth}`~pikepdf.Stream.read_bytes`, raises an exception instead of allocating
+more memory. If the limit is hit while saving, qpdf writes the stream without
+decoding it and records a warning, which {meth}`pikepdf.Pdf.get_warnings`
+returns. {func}`pikepdf.settings.qpdf_limit_errors` does not count these
+limits. The limits apply to the whole process, so set them once at startup.
 
 :::{note}
 pikepdf 11 will set fixed default limits on stream decoding. That could break
