@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- Fixed an abort in {meth}`pikepdf.Pdf.check_pdf_syntax` when a specialized
+  decoder was missing and qpdf 12.4.3 used deterministic IDs because
+  `SOURCE_DATE_EPOCH` was set. The check now retries with a fresh writer. (#790)
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction
