@@ -1111,19 +1111,33 @@ void init_qpdf(py::module_ &m)
         .def(
             "_decode_all_streams_and_discard",
             [](QPDF &q, std::optional<py::callable> progress) {
-                QPDFWriter w(q);
-                Pl_Discard discard;
-                w.setOutputPipeline(&discard);
-                w.setDecodeLevel(qpdf_dl_all);
-                w.setLinearization(false);
-                w.setCompressStreams(false);
-                w.setRecompressFlate(false);
+                // A retry starts at zero. Report progress for the whole check.
+                std::shared_ptr<QPDFWriter::ProgressReporter> reporter;
                 if (progress) {
-                    w.registerProgressReporter(
-                        std::make_shared<PikeProgressReporter>(*progress));
+                    reporter = std::make_shared<QPDFWriter::FunctionProgressReporter>(
+                        [&progress, last = -1](int percent) mutable {
+                            if (percent > last) {
+                                py::gil_scoped_acquire acquire;
+                                (*progress)(percent);
+                                last = percent;
+                            }
+                        });
                 }
-                try {
+                // QPDFWriter::write() is single-use, even if decoding fails.
+                auto decode = [&q, &reporter](qpdf_stream_decode_level_e level) {
+                    Pl_Discard discard;
+                    QPDFWriter w(q);
+                    w.setOutputPipeline(&discard);
+                    w.setDecodeLevel(level);
+                    w.setLinearization(false);
+                    w.setCompressStreams(false);
+                    w.setRecompressFlate(false);
+                    if (reporter)
+                        w.registerProgressReporter(reporter);
                     w.write();
+                };
+                try {
+                    decode(qpdf_dl_all);
                 } catch (py::python_error &e) {
                     auto cls_dependency_error =
                         py::module_::import_("pikepdf._exceptions")
@@ -1133,8 +1147,7 @@ void init_qpdf(py::module_ &m)
                             "pikepdf is missing some specialized decoders "
                             "(probably jbig2dec) so not all stream contents can be "
                             "tested.");
-                        w.setDecodeLevel(qpdf_dl_generalized);
-                        w.write();
+                        decode(qpdf_dl_generalized);
                     } else {
                         throw; // LCOV_EXCL_LINE
                     }
