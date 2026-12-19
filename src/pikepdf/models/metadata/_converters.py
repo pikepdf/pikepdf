@@ -219,7 +219,8 @@ class DateConverter(Converter):
     @staticmethod
     def docinfo_from_xmp(xmp_val: str) -> str:
         """Derive DocumentInfo from XMP."""
-        if len(xmp_val) in (4, 7) and 'T' not in xmp_val:
+        xmp_val = xmp_val.strip()
+        if len(xmp_val) in (4, 7) and _re_xmp_date.fullmatch(xmp_val):
             # Reduced precision: year or year-month only
             return f'D:{xmp_val.replace("-", "")}'
         if len(xmp_val) == 10 and 'T' not in xmp_val:

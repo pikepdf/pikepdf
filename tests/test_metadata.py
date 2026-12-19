@@ -357,7 +357,13 @@ def test_xmp_date_forms_docinfo_from_xmp():
 
 
 def test_invalid_xmp_date_docinfo_from_xmp():
-    for bad in ['not a date', '2018-13-04', '2018-12-04T25:00:00', '2018-12-04T']:
+    for bad in [
+        'not a date',
+        ' 20xx ',
+        '2018-13-04',
+        '2018-12-04T25:00:00',
+        '2018-12-04T',
+    ]:
         with pytest.raises(ValueError):
             DateConverter.docinfo_from_xmp(bad)
 
@@ -372,6 +378,20 @@ def test_reduced_precision_date_docinfo_from_xmp():
     ]
     for xmp_val, docinfo_val in VALS:
         assert DateConverter.docinfo_from_xmp(xmp_val) == docinfo_val
+
+
+@pytest.mark.parametrize(
+    'xmp_val, docinfo_val',
+    [
+        ('2024\n', 'D:2024'),
+        (' 2024-01', 'D:202401'),
+        (' 2024-01-31\r\n', 'D:20240131'),
+    ],
+)
+def test_padded_date_metadata_to_docinfo(trivial, xmp_val, docinfo_val):
+    with trivial.open_metadata() as meta:
+        meta['xmp:CreateDate'] = xmp_val
+    assert trivial.docinfo[Name.CreationDate] == docinfo_val
 
 
 def test_reduced_precision_date_xmp_from_docinfo():

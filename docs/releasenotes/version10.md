@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- Copying an XMP date to DocumentInfo now ignores surrounding whitespace
+  before checking its precision. A padded year or year-month could be lost,
+  and a date without a time could gain a time of midnight.
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction
