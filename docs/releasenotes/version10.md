@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- `Canvas.do.save_state()` now restores the graphics state even when drawing
+  raises an exception. For example, after a failed `draw_image()`, subsequent
+  drawing no longer inherits the image's scale and position.
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction
