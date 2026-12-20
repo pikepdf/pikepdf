@@ -27,6 +27,12 @@ the architecture notes on thread safety.
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
   PNG or PBM.
+- Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a
+  transcoded JPEG's header against {attr}`pikepdf.PdfImage.MAX_IMAGE_PIXELS`
+  before decoding it. A JPEG whose header declared far more pixels than the
+  PDF image's `/Width` and `/Height` could allocate memory beyond the limit
+  when a non-default `/ColorTransform` routed it through transcoding.
+  {issue}`791`
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when

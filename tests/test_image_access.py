@@ -2316,6 +2316,23 @@ def test_direct_path_honors_pikepdf_limit(congress, restore_pixel_limits):
         PdfImage(xobj).as_pil_image()
 
 
+def test_transcoded_jpeg_honors_pikepdf_limit(restore_pixel_limits):
+    # The PDF metadata declares 1x1, so the initial pixel check passes, but
+    # the JPEG header declares 16x16. A non-default /ColorTransform routes
+    # the image through transcoding, which must check the JPEG header size
+    # against MAX_IMAGE_PIXELS before decoding it.
+    PdfImage.MAX_IMAGE_PIXELS = 10
+    pdf = pikepdf.Pdf.new()
+    xobj = _make_dct_rgb_xobject(pdf, Image.new('RGB', (16, 16)))
+    xobj.Width = 1
+    xobj.Height = 1
+    xobj.DecodeParms = Dictionary(ColorTransform=0)
+    pim = PdfImage(xobj)
+    assert pim._extract_direct(stream=BytesIO()) is None
+    with pytest.raises(pikepdf.DecompressionBombError):
+        pim.as_pil_image()
+
+
 # --- Sub-byte unpacking of truncated image data ---------------------------
 
 
