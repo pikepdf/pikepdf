@@ -177,6 +177,28 @@ def _neutralize_next_chain(
         action[Name.Next] = Array(survivors)
 
 
+def _hoist_successors(holder: Object, key: Name, action: Object) -> None:
+    """Put *action*'s cleaned /Next survivors in its place, in place.
+
+    Called when the action filling a slot is itself removed. The slot holds one
+    action dictionary, not an array, so when several survivors remain the first
+    takes the slot and the others move onto its own /Next, which is the order a
+    viewer would have performed them in anyway.
+    """
+    next_obj = action.get(Name.Next)
+    successors = [] if next_obj is None else _as_actions(next_obj)
+    if not successors:
+        del holder[key]
+        return
+    first, rest = successors[0], successors[1:]
+    if rest:
+        first_next = first.get(Name.Next)
+        tail = [] if first_next is None else _as_actions(first_next)
+        chained = tail + rest
+        first[Name.Next] = chained[0] if len(chained) == 1 else Array(chained)
+    holder[key] = first
+
+
 def _neutralize_slot(
     holder: Object,
     key: Name,
@@ -185,8 +207,8 @@ def _neutralize_slot(
 ) -> None:
     """Neutralize a single-action slot, e.g. an annotation's /A.
 
-    If the action's subtype is targeted, the slot is deleted entirely;
-    otherwise the action's /Next chain is pruned.
+    If the action's subtype is targeted it is removed and the survivors of its
+    own /Next chain take the slot; otherwise the chain is pruned in place.
     """
     action = holder.get(key)
     if action is None or not _is_action_dict(action):
@@ -194,7 +216,10 @@ def _neutralize_slot(
     if not seen.add(action):
         return
     if _is_targeted_action(action, targets):
-        del holder[key]
+        # Clean the chain before hoisting, so a targeted action cannot be
+        # promoted into the slot it was chained behind.
+        _neutralize_next_chain(action, targets, seen)
+        _hoist_successors(holder, key, action)
         return
     _neutralize_next_chain(action, targets, seen)
 
