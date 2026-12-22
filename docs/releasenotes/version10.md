@@ -16,6 +16,16 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- Binary wheels now bundle qpdf 12.4.4. qpdf 12.4.3 and 12.4.4 fix several
+  security vulnerabilities triggered by crafted files. The minimum qpdf version
+  is unchanged.
+- Selecting pages from a large PDF with {class}`pikepdf.Job` (for example
+  `--pages . 1-80`) now takes time proportional to the number of pages in the
+  file, instead of its square, when using qpdf 12.4.3 or newer.
+  {issue}`qpdf/qpdf#1791`
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction
