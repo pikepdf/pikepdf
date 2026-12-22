@@ -29,8 +29,10 @@ JavaScript, and typically warn about or disable it.
 
 {func}`pikepdf.sanitize.remove_javascript` purges the document-level JavaScript
 name tree and every JavaScript action, wherever it is reachable — including from
-the document catalog, pages, annotations, form fields, and outline (bookmark)
-items, and including actions chained via `/Next`:
+the document catalog, pages and their navigation nodes, annotations, form
+fields, and outline (bookmark) items, and including actions chained via `/Next`.
+It also removes the script that a `Rendition` action can carry in its `/JS`
+entry:
 
 ```{eval-rst}
 .. doctest::

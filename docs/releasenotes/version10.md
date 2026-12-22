@@ -16,6 +16,21 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.6
+
+- Security: {func}`pikepdf.sanitize.remove_javascript` and
+  {meth}`pikepdf.sanitize.Sanitizer.remove_javascript` kept the script of a
+  `/Rendition` action, which may carry JavaScript in its `/JS` entry, so a
+  document could still hold JavaScript after it was sanitized. The `/JS`
+  entry is now removed; a `/Rendition` action left with no `/OP` operation is
+  removed with it.
+- Security: {func}`pikepdf.sanitize.remove_javascript`,
+  {func}`pikepdf.sanitize.remove_external_access`,
+  {func}`pikepdf.sanitize.remove_multimedia` and the matching
+  {class}`pikepdf.sanitize.Sanitizer` steps missed the `/NA` and `/PA` actions
+  of a page's navigation nodes (`/PresSteps`). They are now sanitized like
+  every other action slot.
+
 ## v10.18.5
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` and related image extraction

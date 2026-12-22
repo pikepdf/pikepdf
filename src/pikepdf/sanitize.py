@@ -115,11 +115,41 @@ def _is_action_dict(obj: Object | None) -> bool:
 
 
 def _is_targeted_action(obj: Object, targets: frozenset[Name]) -> bool:
-    """Return True if *obj* is an action dict whose subtype is in *targets*."""
+    """Return True if *obj* is an action dict to remove for *targets*.
+
+    That is an action whose subtype is in *targets* or, when JavaScript is
+    targeted, a Rendition action that :func:`_strip_embedded_script` left with
+    neither /JS nor /OP: one of the two is required, so it does nothing.
+    """
     if not _is_action_dict(obj):
         return False
     subtype = obj.get(Name.S)
-    return isinstance(subtype, Name) and subtype in targets
+    if not isinstance(subtype, Name):
+        return False
+    if subtype in targets:
+        return True
+    return (
+        Name.JavaScript in targets
+        and subtype == Name.Rendition
+        and Name.JS not in obj
+        and Name.OP not in obj
+    )
+
+
+def _strip_embedded_script(action: Object, targets: frozenset[Name]) -> None:
+    """Remove the /JS script of a non-JavaScript action, in place.
+
+    Does nothing unless JavaScript is targeted. A Rendition action may carry
+    its own /JS script, which is executed when the action is triggered. If it
+    also has an /OP media operation, that is the fallback for a viewer that
+    cannot run JavaScript, so it is kept.
+
+    See ISO 32000-2:2020, Table 218 (ISO 32000-1:2008, 12.6.4.13, Table 214).
+    """
+    if Name.JavaScript not in targets or action.get(Name.S) == Name.JavaScript:
+        return
+    if Name.JS in action:
+        del action[Name.JS]
 
 
 def _as_actions(next_obj: Object) -> list[Object]:
@@ -161,6 +191,7 @@ def _neutralize_next_chain(
             continue
         # Clean the child's own chain first, so grafted survivors are clean.
         _neutralize_next_chain(child, targets, seen, depth + 1)
+        _strip_embedded_script(child, targets)
         if _is_targeted_action(child, targets):
             # Drop this child, but keep anything still hanging off its /Next.
             grafted = child.get(Name.Next)
@@ -193,6 +224,7 @@ def _neutralize_slot(
         return  # e.g. /OpenAction holding a destination array
     if not seen.add(action):
         return
+    _strip_embedded_script(action, targets)
     if _is_targeted_action(action, targets):
         del holder[key]
         return
@@ -225,6 +257,7 @@ def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
     for page in pdf.pages:
         pobj = page.obj
         _neutralize_additional_actions(pobj, targets)
+        _neutralize_navigation_nodes(pobj, targets)
         annots = pobj.get(Name.Annots)
         if isinstance(annots, Array):
             for annot in annots:
@@ -238,6 +271,29 @@ def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
 
     # Document outline (bookmarks): each item may carry an /A action.
     _neutralize_outlines(root, targets)
+
+
+def _neutralize_navigation_nodes(page: Object, targets: frozenset[Name]) -> None:
+    """Neutralize targeted actions on *page*'s sub-page navigation nodes.
+
+    /PresSteps is the first of a doubly linked list of navigation nodes. Each
+    may hold an action to perform when the user steps forward (/NA) or
+    backward (/PA) in a presentation.
+
+    See ISO 32000-2:2020, Table 165 (ISO 32000-1:2008, 12.4.4.2, Table 163).
+    """
+    visited = ObjectSet()
+    stack = [page.get(Name.PresSteps)]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (Dictionary, Stream)):
+            continue
+        if not visited.add(node):
+            continue
+        _neutralize_slot(node, Name.NA, targets, ObjectSet())
+        _neutralize_slot(node, Name.PA, targets, ObjectSet())
+        stack.append(node.get(Name.Next))
+        stack.append(node.get(Name.Prev))
 
 
 def _neutralize_field_tree(root: Object, targets: frozenset[Name]) -> None:
@@ -301,8 +357,11 @@ def remove_javascript(pdf: Pdf) -> None:
 
     Purges document-level named JavaScript (the ``/Root/Names/JavaScript``
     name tree) and every ``/JavaScript`` action reachable from document, page,
-    annotation, form-field, and outline (bookmark) action slots, including
-    actions chained via ``/Next``.
+    navigation node, annotation, form-field, and outline (bookmark) action
+    slots, including actions chained via ``/Next``. A script carried by an
+    action of another subtype (the ``/JS`` entry of a ``/Rendition`` action) is
+    removed too; a ``/Rendition`` action left with no ``/OP`` operation is
+    removed.
 
     Page content, annotations (minus their scripts), form fields, and metadata
     are left in place. Note that PDF JavaScript can alter how a document
