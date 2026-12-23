@@ -16,6 +16,37 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.19.0
+
+- Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a
+  transcoded JPEG's header against {attr}`pikepdf.PdfImage.MAX_IMAGE_PIXELS`
+  before decoding it. A JPEG whose header declared far more pixels than the
+  PDF image's `/Width` and `/Height` could allocate memory beyond the limit
+  when a non-default `/ColorTransform` routed it through transcoding.
+  {issue}`791`
+- Security: binary wheels now bundle qpdf 12.4.4. qpdf 12.4.3 and 12.4.4 fix
+  several vulnerabilities triggered by crafted files. The minimum qpdf version
+  is unchanged.
+- Selecting pages from a large PDF with {class}`pikepdf.Job` (for example
+  `--pages . 1-80`) now takes time proportional to the number of pages in the
+  file, instead of its square, when using qpdf 12.4.3 or newer.
+  {issue}`qpdf/qpdf#1791`
+- {func}`pikepdf.parse_content_stream` no longer raises `IndexError` when a
+  malformed content stream has a `BI` operator that reaches `EI` without any
+  inline image data. The damaged inline image is left out of the result and a
+  `UserWarning` is issued. {issue}`788`
+- {func}`pikepdf.parse_content_stream` now also warns when a content stream ends
+  inside an inline image. The PDF/A checker reports both kinds of damage as a
+  content stream that cannot be parsed; it used to accept a stream that ended
+  inside an inline image without checking the operators after `BI`.
+- Fixed an abort in {meth}`pikepdf.Pdf.check_pdf_syntax` when a specialized
+  decoder such as jbig2dec was missing, `SOURCE_DATE_EPOCH` was set, and qpdf
+  12.4.3 or newer was built with assertions enabled. Binary wheels were not
+  affected. {issue}`790`
+- `Canvas.do.save_state()` now restores the graphics state even when drawing
+  raises an exception. For example, after a failed `draw_image()`, subsequent
+  drawing no longer inherits the image's scale and position.
+
 ## v10.18.6
 
 - Security: {func}`pikepdf.sanitize.remove_javascript` and
@@ -57,12 +88,6 @@ the architecture notes on thread safety.
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
   PNG or PBM.
-- Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a
-  transcoded JPEG's header against {attr}`pikepdf.PdfImage.MAX_IMAGE_PIXELS`
-  before decoding it. A JPEG whose header declared far more pixels than the
-  PDF image's `/Width` and `/Height` could allocate memory beyond the limit
-  when a non-default `/ColorTransform` routed it through transcoding.
-  {issue}`791`
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
