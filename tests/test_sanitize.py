@@ -483,6 +483,137 @@ def test_next_non_action_members_dropped(pal, junk):
     assert Name.Next not in annot.A
 
 
+def test_hoists_successor_of_a_removed_slot_action(pal):
+    # The action filling the slot is removed, but what it chained to is not
+    # targeted and must survive, as it does one level further down the chain.
+    goto = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(S=Name.JavaScript, JS=String('app.alert(1)'), Next=goto)
+    )
+
+    remove_javascript(pal)
+
+    assert pal.Root.OpenAction.S == Name.GoTo
+    assert Name.Next not in pal.Root.OpenAction
+
+
+def test_hoists_successor_of_a_removed_annotation_action(pal):
+    goto = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    annot = pal.make_indirect(
+        Dictionary(
+            Type=Name.Annot,
+            Subtype=Name.Link,
+            Rect=Array([0, 0, 10, 10]),
+            A=pal.make_indirect(
+                Dictionary(S=Name.URI, URI=String('http://example.com'), Next=goto)
+            ),
+        )
+    )
+    pal.pages[0].obj.Annots = Array([annot])
+
+    remove_external_access(pal)
+
+    assert annot.A.S == Name.GoTo
+
+
+def test_hoists_first_successor_and_chains_the_remaining_ones(pal):
+    # A slot holds one action, so the siblings move onto the first survivor's
+    # own /Next, keeping the order a viewer would have performed them in.
+    first = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage))
+    first.Next = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array(
+                [first, pal.make_indirect(Dictionary(S=Name.Named, N=Name.PrevPage))]
+            ),
+        )
+    )
+
+    remove_javascript(pal)
+
+    hoisted = pal.Root.OpenAction
+    assert hoisted.N == Name.NextPage
+    assert [child.S for child in hoisted.Next] == [Name.GoTo, Name.Named]
+
+
+def test_hoisted_successor_is_cleaned_before_it_takes_the_slot(pal):
+    # A targeted action hiding behind the survivor must not ride up with it.
+    buried = pal.make_indirect(
+        Dictionary(S=Name.GoTo, D=Array([pal.pages[0].obj, Name.Fit]))
+    )
+    buried.Next = _js_action(pal)
+    survivor = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage, Next=buried))
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(S=Name.JavaScript, JS=String('app.alert(1)'), Next=survivor)
+    )
+
+    remove_javascript(pal)
+
+    assert pal.Root.OpenAction.N == Name.NextPage
+    assert pal.Root.OpenAction.Next.S == Name.GoTo
+    assert Name.Next not in pal.Root.OpenAction.Next
+
+
+def test_slot_removed_when_every_successor_is_targeted(pal):
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array([_js_action(pal), _js_action(pal, 'app.alert(2)')]),
+        )
+    )
+
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_slot_removed_when_a_removed_action_has_a_junk_successor(pal):
+    # /Next holding a nested array cannot be examined, so there is nothing
+    # left to hoist and the slot goes.
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(
+            S=Name.JavaScript,
+            JS=String('app.alert(1)'),
+            Next=Array([Array([_js_action(pal)])]),
+        )
+    )
+
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_self_referential_removed_action_leaves_nothing_behind(pal):
+    action = _js_action(pal)
+    action.Next = action  # cycle through the slot's own action
+
+    pal.Root.OpenAction = action
+    remove_javascript(pal)
+
+    assert Name.OpenAction not in pal.Root
+
+
+def test_hoisting_an_additional_action_keeps_the_aa_dictionary(pal):
+    opened = _js_action(pal)
+    opened.Next = pal.make_indirect(Dictionary(S=Name.Named, N=Name.NextPage))
+    pal.pages[0].obj.AA = Dictionary(O=opened, C=_js_action(pal, 'app.alert(2)'))
+
+    remove_javascript(pal)
+
+    aa = pal.pages[0].obj.AA
+    assert aa.O.N == Name.NextPage
+    assert Name.C not in aa
+
+
 def test_removes_gotoe_embedded_action(pal):
     annot = pal.make_indirect(
         Dictionary(
