@@ -492,6 +492,19 @@ class TestCanvas:
         pdf = canvas.to_pdf()
         pdf.check_pdf_syntax()
 
+    def test_failed_image_restores_graphics_state(self, tmp_path):
+        canvas = Canvas(page_size=(100, 100))
+        with pytest.raises(FileNotFoundError):
+            canvas.do.draw_image(tmp_path / 'missing.png', 10, 20, 30, 40)
+        canvas.do.rect(0, 0, 5, 5, fill=True)
+
+        with canvas.to_pdf() as pdf:
+            operators = [
+                str(op) for _, op in pikepdf.parse_content_stream(pdf.pages[0])
+            ]
+        # Restore the image transform before drawing the rectangle.
+        assert operators == ['q', 'q', 'cm', 'Q', 're', 'f', 'Q']
+
     def test_text(self):
         hello_msg = 'Hello, World!'
         hello_arabic = 'مرحبا بالعالم'

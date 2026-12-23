@@ -62,9 +62,19 @@ def patch_jbig2dec():
     pikepdf.jbig2.set_decoder(original)
 
 
+@pytest.mark.parametrize('source_date_epoch', [None, '1612969439'])
 def test_check_specialized_decoder_fallback(
-    resources: Path, patch_jbig2dec: Callable[..., None]
+    resources: Path,
+    patch_jbig2dec: Callable[..., None],
+    monkeypatch: pytest.MonkeyPatch,
+    source_date_epoch: str | None,
 ):
+    # qpdf 12.4.3 enables deterministic IDs when SOURCE_DATE_EPOCH is set.
+    if source_date_epoch is None:
+        monkeypatch.delenv('SOURCE_DATE_EPOCH', raising=False)
+    else:
+        monkeypatch.setenv('SOURCE_DATE_EPOCH', source_date_epoch)
+
     def run_claim_notfound(args, *pargs, **kwargs):
         raise FileNotFoundError(args[0])
 
@@ -72,8 +82,11 @@ def test_check_specialized_decoder_fallback(
 
     with pikepdf.open(resources / 'jbig2.pdf') as pdf:
         with pytest.warns(UserWarning, match=r".*missing some specialized.*"):
-            problems = pdf.check_pdf_syntax()
+            progress: list[int] = []
+            problems = pdf.check_pdf_syntax(progress=progress.append)
         assert len(problems) == 0
+        assert progress == sorted(progress)
+        assert progress[-1] == 100
 
 
 def test_jbig2_not_available(jbig2: Any, patch_jbig2dec: Callable[..., None]):

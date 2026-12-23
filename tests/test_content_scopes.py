@@ -630,6 +630,14 @@ class TestFontCodes:
         page.obj.Contents = Stream(pdf, b'BT /Missing 12 Tf (a) Tj ET')
         assert self._codes(pdf) is None
 
+    @pytest.mark.parametrize('damage', [b'BI (b) Tj EI', b'BI (b) Tj'])
+    def test_damaged_inline_image_makes_the_scan_incomplete(self, damage):
+        pdf, page = _blank()
+        font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1))
+        page.obj.Resources = Dictionary(Font=Dictionary(F0=font))
+        page.obj.Contents = Stream(pdf, b'BT /F0 12 Tf (a) Tj ' + damage + b' ET')
+        assert self._codes(pdf) is None
+
     def test_shared_resources(self):
         pdf, page = _blank()
         font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1))

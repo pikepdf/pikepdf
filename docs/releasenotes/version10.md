@@ -18,12 +18,42 @@ the architecture notes on thread safety.
 
 ## v10.19.0
 
+- Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a
+  transcoded JPEG's header against {attr}`pikepdf.PdfImage.MAX_IMAGE_PIXELS`
+  before decoding it. A JPEG whose header declared far more pixels than the
+  PDF image's `/Width` and `/Height` could allocate memory beyond the limit
+  when a non-default `/ColorTransform` routed it through transcoding.
+  {issue}`791`
+- Security: binary wheels now bundle qpdf 12.4.4. qpdf 12.4.3 and 12.4.4 fix
+  several vulnerabilities triggered by crafted files. The minimum qpdf version
+  is unchanged.
 - Security: {func}`pikepdf.sanitize.remove_private_app_data` and
   {meth}`pikepdf.sanitize.Sanitizer.remove_private_app_data` kept the
   `/PieceInfo` private application data of form XObjects, so a document could
   still hold such data after it was sanitized. It is now removed from every form
   XObject, including nested forms and annotation appearance streams, as it
   already was from the document catalog and pages.
+- Selecting pages from a large PDF with {class}`pikepdf.Job` (for example
+  `--pages . 1-80`) now takes time proportional to the number of pages in the
+  file, instead of its square, when using qpdf 12.4.3 or newer.
+  {issue}`qpdf/qpdf#1791`
+- {func}`pikepdf.parse_content_stream` no longer raises `IndexError` when a
+  malformed content stream has a `BI` operator that reaches `EI` without any
+  inline image data. The damaged inline image is left out of the result and a
+  `UserWarning` is issued. {issue}`788`
+- {func}`pikepdf.parse_content_stream` now also warns when a content stream ends
+  inside an inline image, and when a page's content ends with operands that no
+  operator follows, as it already did for other streams.
+- The PDF/A checker now reports a malformed or unterminated inline image as
+  content that cannot be parsed. It used to accept a stream that ended inside an
+  inline image without checking the operators after `BI`.
+- Fixed an abort in {meth}`pikepdf.Pdf.check_pdf_syntax` when a specialized
+  decoder such as jbig2dec was missing, `SOURCE_DATE_EPOCH` was set, and qpdf
+  12.4.3 or newer was built with assertions enabled. Binary wheels were not
+  affected. {issue}`790`
+- `Canvas.do.save_state()` now restores the graphics state even when drawing
+  raises an exception. For example, after a failed `draw_image()`, subsequent
+  drawing no longer inherits the image's scale and position.
 - Clarified the documentation of {mod}`pikepdf.sanitize`.
   {func}`pikepdf.sanitize.remove_javascript` neutralizes the places where a
   standard PDF viewer looks for JavaScript actions to execute. It does not search
