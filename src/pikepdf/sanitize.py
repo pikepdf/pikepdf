@@ -21,6 +21,11 @@ They deliberately do **not** strip XFA, AcroForm, annotations, the document
 legitimate document content. See the :doc:`Sanitizing PDFs </topics/sanitize>`
 topic for a discussion of the tradeoffs and the limits of what programmatic
 sanitization can accomplish.
+
+Each function acts on the places where the PDF specification defines the content
+it removes. None of them scans strings or streams for data that resembles a
+script or executable, or looks for data in third-party extensions to PDF, except
+the ``/PieceInfo`` entries that :func:`remove_private_app_data` removes.
 """
 
 from __future__ import annotations
@@ -442,7 +447,7 @@ def _neutralize_outlines(root: Object, targets: frozenset[Name]) -> None:
 @explicit_conversion()
 @_holding_pdf_lock
 def remove_javascript(pdf: Pdf) -> None:
-    """Remove all JavaScript from a PDF, in place.
+    """Remove JavaScript that a PDF viewer would execute, in place.
 
     Purges document-level named JavaScript (the ``/Root/Names/JavaScript``
     name tree) and every ``/JavaScript`` action reachable from document, page,
@@ -464,6 +469,19 @@ def remove_javascript(pdf: Pdf) -> None:
     Scripts that are not actions are out of scope: those in 3D and rich media
     content, which :func:`remove_multimedia` detaches from their annotations,
     and those inside XFA forms, which are not removed.
+
+    This function neutralizes the places where a standard viewer looks for
+    JavaScript actions to execute, whether the script is a string or a stream.
+    It does not promise to remove all data that might parse as JavaScript, or as
+    executable code in any other format. Streams and strings are not searched
+    for code, so a script that no action refers to, or that is stored under a
+    key the PDF specification does not define, is left alone. A ``.js`` file
+    attached to the PDF is also kept, unless :func:`remove_attachments` is
+    called.
+
+    The streams of removed scripts become unreferenced, and are dropped when the
+    PDF is saved with :meth:`pikepdf.Pdf.save`. Until then, they may still
+    appear in :attr:`pikepdf.Pdf.objects`.
 
     This operation is idempotent and safe to call on a PDF that contains no
     JavaScript.
@@ -729,9 +747,10 @@ def remove_web_capture(pdf: Pdf) -> None:
 def remove_private_app_data(pdf: Pdf) -> None:
     """Remove private application data (page-piece dictionaries), in place.
 
-    Deletes every ``/PieceInfo`` page-piece dictionary, both at the document
-    catalog level and on every page. PDF processors use ``/PieceInfo`` to store
-    private, application-specific data (for example, an editor's own editable
+    Deletes the ``/PieceInfo`` page-piece dictionary of the document catalog, of
+    every page, and of every form XObject, including nested forms and annotation
+    appearance streams. PDF processors use ``/PieceInfo`` to store private,
+    application-specific data (for example, an editor's own editable
     representation of the page) that the PDF specification does not interpret.
 
     Such data can fall out of sync with the visible document and leak content
@@ -739,8 +758,12 @@ def remove_private_app_data(pdf: Pdf) -> None:
     renders, but applications that wrote it lose their private editing state.
 
     This is a broader operation than :func:`remove_search_index`, which removes
-    only the catalog's ``/PieceInfo/SearchIndex`` entry; this function removes
-    all page-piece data wherever it appears.
+    only the catalog's ``/PieceInfo/SearchIndex`` entry.
+
+    ``/PieceInfo`` is the only private data this function removes, and only from
+    the objects listed above, which are those where the PDF specification defines
+    it. Third-party extensions to PDF may store information elsewhere, such as
+    under keys of their own; pikepdf does not look for or remove it.
 
     This operation is idempotent and safe to call on a PDF that has no
     private application data.
@@ -753,6 +776,16 @@ def remove_private_app_data(pdf: Pdf) -> None:
     for page in _all_pages(pdf):
         if Name.PieceInfo in page:
             del page[Name.PieceInfo]
+    # Form XObjects may also carry /PieceInfo (ISO 32000-2:2020, 14.5 and Table
+    # 93). Streams are always indirect objects, so sweeping every object finds
+    # each form however it is used: by a page, another form, or an annotation.
+    for obj in pdf.objects:
+        if (
+            isinstance(obj, Stream)
+            and obj.get(Name.Subtype) == Name.Form
+            and Name.PieceInfo in obj
+        ):
+            del obj[Name.PieceInfo]
 
 
 @explicit_conversion()
@@ -816,7 +849,7 @@ class Sanitizer:
         self._structural: list[Callable[[Pdf], None]] = []
 
     def remove_javascript(self) -> Sanitizer:
-        """Record removal of all JavaScript. See :func:`remove_javascript`."""
+        """Record removal of JavaScript. See :func:`remove_javascript`."""
         self._action_subtypes |= _JS_SUBTYPES
         self._drop_named_js = True
         return self

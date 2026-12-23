@@ -16,6 +16,20 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.19.0
+
+- Security: {func}`pikepdf.sanitize.remove_private_app_data` and
+  {meth}`pikepdf.sanitize.Sanitizer.remove_private_app_data` kept the
+  `/PieceInfo` private application data of form XObjects, so a document could
+  still hold such data after it was sanitized. It is now removed from every form
+  XObject, including nested forms and annotation appearance streams, as it
+  already was from the document catalog and pages.
+- Clarified the documentation of {mod}`pikepdf.sanitize`.
+  {func}`pikepdf.sanitize.remove_javascript` neutralizes the places where a
+  standard PDF viewer looks for JavaScript actions to execute. It does not search
+  for other data that might parse as code.
+  Data that third-party extensions store outside `/PieceInfo` is not removed.
+
 ## v10.18.6
 
 - Security: {func}`pikepdf.sanitize.remove_javascript` and

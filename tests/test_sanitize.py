@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+
 import pytest
 
 import pikepdf
@@ -334,6 +336,40 @@ def test_javascript_roundtrip(pdf_with_js, outpdf):
     with Pdf.open(outpdf) as out:
         assert Name.JavaScript not in out.Root.get(Name.Names, Dictionary())
         assert Name.OpenAction not in out.Root
+
+
+@pytest.mark.parametrize('subtype', [Name.JavaScript, Name.Rendition])
+@pytest.mark.parametrize('linearize', [False, True])
+def test_script_stream_dropped_on_save(pal, outpdf, subtype, linearize):
+    """A script held in a stream must not linger as an unreferenced object."""
+
+    def script_streams(pdf):
+        return [
+            obj
+            for obj in pdf.objects
+            if isinstance(obj, pikepdf.Stream) and b'app.alert' in obj.read_bytes()
+        ]
+
+    pal.Root.OpenAction = pal.make_indirect(
+        Dictionary(S=subtype, JS=pal.make_stream(b'app.alert(1)'))
+    )
+    buf = BytesIO()
+    pal.save(buf)
+    with Pdf.open(buf) as pdf:
+        assert len(script_streams(pdf)) == 1
+        remove_javascript(pdf)
+        assert Name.OpenAction not in pdf.Root
+        pdf.save(outpdf, linearize=linearize)
+    with Pdf.open(outpdf) as out:
+        assert script_streams(out) == []
+
+
+def test_javascript_keeps_attached_script(pal):
+    pal.attachments['script.js'] = AttachedFileSpec(pal, b'app.alert(1)')
+    remove_javascript(pal)
+    assert 'script.js' in pal.attachments
+    remove_attachments(pal)
+    assert 'script.js' not in pal.attachments
 
 
 # --- remove_external_access ----------------------------------------------
@@ -1262,6 +1298,64 @@ def test_private_app_data_subsumes_search_index(pal):
     pal.Root.PieceInfo = Dictionary(SearchIndex=Dictionary(ModID=String('abc')))
     remove_private_app_data(pal)
     assert Name.PieceInfo not in pal.Root
+
+
+def _form_with_pieceinfo(pdf, **entries):
+    return pdf.make_stream(
+        b'',
+        Type=Name.XObject,
+        Subtype=Name.Form,
+        BBox=Array([0, 0, 10, 10]),
+        PieceInfo=Dictionary(SomeApp=Dictionary(Private=String('x'))),
+        **entries,
+    )
+
+
+def test_private_app_data_removes_form_xobject_pieceinfo(pal):
+    inner = _form_with_pieceinfo(pal)
+    outer = _form_with_pieceinfo(
+        pal, Resources=Dictionary(XObject=Dictionary(Inner=inner))
+    )
+    pal.pages[0].obj.Resources.XObject.Outer = outer
+    remove_private_app_data(pal)
+    assert Name.PieceInfo not in outer
+    assert Name.PieceInfo not in inner
+    assert outer.Subtype == Name.Form
+    assert Name.Inner in outer.Resources.XObject
+
+
+def test_private_app_data_removes_appearance_stream_pieceinfo(pal):
+    normal = _form_with_pieceinfo(pal)
+    down = _form_with_pieceinfo(pal)
+    annot = _annot(
+        pal, Subtype=Name.Widget, AP=Dictionary(N=normal, D=Dictionary(On=down))
+    )
+    remove_private_app_data(pal)
+    assert Name.PieceInfo not in normal
+    assert Name.PieceInfo not in down
+    assert Name.N in annot.AP
+
+
+def test_private_app_data_form_xobject_roundtrip(pal, outpdf):
+    pal.pages[0].obj.Resources.XObject.Fm = _form_with_pieceinfo(pal)
+    remove_private_app_data(pal)
+    pal.save(outpdf)
+    with Pdf.open(outpdf) as out:
+        assert Name.PieceInfo not in out.pages[0].obj.Resources.XObject.Fm
+
+
+def test_private_app_data_keeps_pieceinfo_of_other_objects(pal):
+    """Only the places where the specification defines /PieceInfo are changed."""
+    others = [
+        pal.make_stream(b'', Subtype=Name.Image, PieceInfo=Dictionary()),
+        pal.make_stream(b'', PieceInfo=Dictionary()),
+        pal.make_stream(b'', Subtype=42, PieceInfo=Dictionary()),
+        pal.make_indirect(Dictionary(Subtype=Name.Form, PieceInfo=Dictionary())),
+    ]
+    pal.Root[Name('/Junk')] = Array(others)
+    remove_private_app_data(pal)
+    for obj in others:
+        assert Name.PieceInfo in obj
 
 
 def test_private_app_data_noop(pal):
