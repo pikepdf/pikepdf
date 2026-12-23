@@ -30,6 +30,10 @@ the architecture notes on thread safety.
   {class}`pikepdf.sanitize.Sanitizer` steps missed the `/NA` and `/PA` actions
   of a page's navigation nodes (`/PresSteps`). They are now sanitized like
   every other action slot.
+- Security: the {mod}`pikepdf.sanitize` functions that work on pages skipped
+  hidden template pages, which the `/Templates` name tree refers to and which
+  are not in the page tree. JavaScript and other content they remove from
+  ordinary pages is now removed from template pages too.
 - The {mod}`pikepdf.sanitize` steps that remove actions now keep the benign
   `/Next` actions of a removed action that fills an action slot itself, as they
   already did for one found further down a chain. Deleting an annotation's

@@ -33,7 +33,7 @@ from pikepdf._explicit_conv import explicit_conversion
 from pikepdf.objects import Array, Dictionary, Name, Stream
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from pikepdf import Object, Pdf
 
@@ -106,6 +106,39 @@ _MEDIA_ANNOT_KEYS: dict[Name, tuple[Name, ...]] = {
 # (direct) action dictionaries, which cannot be deduplicated by object id. A
 # chain is severed at this depth, so anything deeper does not survive.
 _MAX_CHAIN_DEPTH = 50
+
+
+def _all_pages(pdf: Pdf) -> Iterator[Object]:
+    """Yield every page object of *pdf* once, including template pages.
+
+    A template page is hidden: it is referenced from the /Templates name tree
+    and is not in the page tree. The /Pages name tree should name only pages
+    that are in the page tree, but a malformed document may do otherwise.
+
+    See ISO 32000-2:2020, 12.7.7.
+    """
+    visited = ObjectSet()
+    for page in pdf.pages:
+        if visited.add(page.obj):
+            yield page.obj
+
+    names = pdf.Root.get(Name.Names)
+    if not isinstance(names, Dictionary):
+        return
+    stack = [names.get(Name.Templates), names.get(Name.Pages)]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, Dictionary) or not visited.add(node):
+            continue
+        # Read the tree directly: a damaged one must not hide its pages.
+        entries = node.get(Name.Names)
+        if isinstance(entries, Array):
+            for entry in entries:
+                if isinstance(entry, Dictionary) and visited.add(entry):
+                    yield entry
+        kids = node.get(Name.Kids)
+        if isinstance(kids, Array):
+            stack.extend(kids)
 
 
 def _is_action_dict(obj: Object | None) -> bool:
@@ -311,8 +344,7 @@ def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
     _neutralize_additional_actions(root, targets, _CATALOG_SCRIPT_EVENTS)
 
     # Pages and their annotations.
-    for page in pdf.pages:
-        pobj = page.obj
+    for pobj in _all_pages(pdf):
         _neutralize_additional_actions(pobj, targets)
         _neutralize_navigation_nodes(pobj, targets)
         annots = pobj.get(Name.Annots)
@@ -418,7 +450,7 @@ def remove_javascript(pdf: Pdf) -> None:
     slots, including actions chained via ``/Next``. A script carried by an
     action of another subtype (the ``/JS`` entry of a ``/Rendition`` action) is
     removed too; a ``/Rendition`` action left with no ``/OP`` operation is
-    removed.
+    removed. Hidden template pages, which are not in the page tree, are included.
 
     Page content, annotations (minus their scripts), form fields, and metadata
     are left in place. Note that PDF JavaScript can alter how a document
@@ -502,8 +534,8 @@ def remove_attachments(pdf: Pdf) -> None:
 
     # Defang FileAttachment annotations: drop their /FS file specification but
     # keep the annotation so page geometry is unchanged.
-    for page in pdf.pages:
-        annots = page.obj.get(Name.Annots)
+    for page in _all_pages(pdf):
+        annots = page.get(Name.Annots)
         if isinstance(annots, Array):
             for annot in annots:
                 if not isinstance(annot, Dictionary):
@@ -578,9 +610,9 @@ def remove_thumbnails(pdf: Pdf) -> None:
     Args:
         pdf: The PDF to modify in place.
     """
-    for page in pdf.pages:
-        if Name.Thumb in page.obj:
-            del page.obj[Name.Thumb]
+    for page in _all_pages(pdf):
+        if Name.Thumb in page:
+            del page[Name.Thumb]
 
 
 @explicit_conversion()
@@ -655,8 +687,8 @@ def _remove_multimedia_structural(pdf: Pdf) -> None:
     if isinstance(names, Dictionary) and Name.Renditions in names:
         del names[Name.Renditions]
 
-    for page in pdf.pages:
-        annots = page.obj.get(Name.Annots)
+    for page in _all_pages(pdf):
+        annots = page.get(Name.Annots)
         if not isinstance(annots, Array):
             continue
         for annot in annots:
@@ -718,9 +750,9 @@ def remove_private_app_data(pdf: Pdf) -> None:
     """
     if Name.PieceInfo in pdf.Root:
         del pdf.Root[Name.PieceInfo]
-    for page in pdf.pages:
-        if Name.PieceInfo in page.obj:
-            del page.obj[Name.PieceInfo]
+    for page in _all_pages(pdf):
+        if Name.PieceInfo in page:
+            del page[Name.PieceInfo]
 
 
 @explicit_conversion()

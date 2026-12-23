@@ -736,6 +736,89 @@ def test_page_close_event_keeps_benign_successor(pal):
     assert pal.pages[0].obj.AA.C.S == Name.Named
 
 
+def _install_named_page(pdf, tree, page, *, nested=False):
+    """Put *page* in the /Templates or /Pages name tree, not the page tree."""
+    leaf = pdf.make_indirect(Dictionary(Names=Array([String('t'), page])))
+    if nested:
+        leaf.Limits = Array([String('t'), String('t')])
+        leaf = pdf.make_indirect(Dictionary(Kids=Array([leaf])))
+    pdf.Root.Names = Dictionary({'/' + tree: leaf})
+    return page
+
+
+@pytest.mark.parametrize('nested', [False, True])
+@pytest.mark.parametrize('tree', ['Templates', 'Pages'])
+def test_removes_js_from_named_page(pal, tree, nested):
+    # ISO 32000-2 12.7.7: a template page is not in the page tree.
+    annot = pal.make_indirect(
+        Dictionary(
+            Subtype=Name.Widget, A=_js_action(pal), AA=Dictionary(E=_js_action(pal))
+        )
+    )
+    page = _install_named_page(
+        pal,
+        tree,
+        pal.make_indirect(
+            Dictionary(
+                Type=Name.Template,
+                AA=Dictionary(O=_js_action(pal)),
+                PresSteps=Dictionary(NA=_js_action(pal)),
+                Annots=Array([annot]),
+            )
+        ),
+        nested=nested,
+    )
+    remove_javascript(pal)
+    assert Name.AA not in page
+    assert Name.NA not in page.PresSteps
+    assert Name.A not in annot
+    assert Name.AA not in annot
+
+
+def test_named_page_in_cyclic_name_tree(pal):
+    page = pal.make_indirect(
+        Dictionary(Type=Name.Template, AA=Dictionary(O=_js_action(pal)))
+    )
+    node = pal.make_indirect(Dictionary(Names=Array([String('t'), page])))
+    node.Kids = Array([node])
+    pal.Root.Names = Dictionary(Templates=node)
+    remove_javascript(pal)  # must terminate
+    assert Name.AA not in page
+
+
+def test_other_removals_cover_template_pages(pal):
+    link = pal.make_indirect(
+        Dictionary(Subtype=Name.Link, A=Dictionary(S=Name.URI, URI=String('http://x')))
+    )
+    attached = pal.make_indirect(
+        Dictionary(Subtype=Name.FileAttachment, FS=Dictionary(F=String('x')))
+    )
+    movie = pal.make_indirect(Dictionary(Subtype=Name.Movie, Movie=Dictionary()))
+    page = _install_named_page(
+        pal,
+        'Templates',
+        pal.make_indirect(
+            Dictionary(
+                Type=Name.Template,
+                Annots=Array([link, attached, movie]),
+                Thumb=pal.make_stream(b''),
+                PieceInfo=Dictionary(),
+            )
+        ),
+    )
+    remove_external_access(pal)
+    remove_attachments(pal)
+    remove_multimedia(pal)
+    remove_thumbnails(pal)
+    remove_private_app_data(pal)
+    assert Name.A not in link
+    assert Name.FS not in attached
+    assert Name.Movie not in movie
+    assert Name.Thumb not in page
+    assert Name.PieceInfo not in page
+    assert len(page.Annots) == 3
+
+
 def test_removes_gotoe_embedded_action(pal):
     annot = pal.make_indirect(
         Dictionary(
@@ -1392,6 +1475,16 @@ _MALFORMED = {
     ),
     'names-int': _set_root(Name.Names, 42),
     'names-js-int': _set_root(Name.Names, Dictionary(JavaScript=42)),
+    'names-templates-int': _set_root(Name.Names, Dictionary(Templates=42, Pages=42)),
+    'names-templates-members-int': _set_root(
+        Name.Names,
+        lambda pdf: Dictionary(
+            Templates=Dictionary(
+                Names=Array([42, 42, String('odd')]),
+                Kids=Array([42, Dictionary(Names=42, Kids=42)]),
+            )
+        ),
+    ),
     'pieceinfo-int': _set_root(Name.PieceInfo, 42),
     'page-pieceinfo-int': _set_page(Name.PieceInfo, 42),
     'af-int': _set_root(Name.AF, 42),

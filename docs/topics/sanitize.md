@@ -19,6 +19,8 @@ break, before reaching for any of these tools.
 pikepdf provides a small set of curated, low-risk helpers in the
 {mod}`pikepdf.sanitize` module. Each performs one narrowly scoped operation and
 leaves the standard page content, page geometry, and document metadata untouched.
+Where a helper works on pages, it includes hidden template pages, which are not in
+{attr}`pikepdf.Pdf.pages`.
 
 ## Removing JavaScript
 
