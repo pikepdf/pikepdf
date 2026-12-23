@@ -319,7 +319,15 @@ def _transcoded_jpeg(pim: PdfImage) -> Image.Image:
         raise UnsupportedImageTypeError(repr(pim) + ", " + repr(pim.obj))
     with _pillow_pixel_limit(None):
         im = Image.open(BytesIO(data), formats=('JPEG',))
-        im.load()
+        try:
+            # The JPEG header, not /Width and /Height, determines how much
+            # memory decoding allocates, so check its size before loading
+            # any pixels.
+            pim._check_pixels(im.width, im.height)
+            im.load()
+        except Exception:
+            im.close()
+            raise
     return im
 
 
