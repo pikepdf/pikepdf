@@ -114,6 +114,61 @@ def test_checkbox(form):
     assert field.checked is False
 
 
+def _make_checkbox_pdf(*on_states):
+    """A checkbox field whose widgets are its /Kids, one for each on state."""
+    pdf = Pdf.new()
+    page = pdf.add_blank_page()
+    field = pdf.make_indirect(Dictionary(FT=Name.Btn, T=String('agree'), V=Name.Off))
+    widgets = [
+        pdf.make_indirect(
+            Dictionary(
+                Type=Name.Annot,
+                Subtype=Name.Widget,
+                Rect=[0, 20 * i, 10, 20 * i + 10],
+                Parent=field,
+                AS=Name.Off,
+                AP=Dictionary(
+                    N=Dictionary(
+                        {on: pdf.make_stream(b''), '/Off': pdf.make_stream(b'')}
+                    )
+                ),
+            )
+        )
+        for i, on in enumerate(on_states)
+    ]
+    field.Kids = Array(widgets)
+    pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=[field]))
+    page.Annots = Array(widgets)
+    return pdf
+
+
+@pytest.mark.parametrize('widget_count', [1, 2])
+def test_checkbox_with_separate_widgets(widget_count):
+    pdf = _make_checkbox_pdf(*['/Yes'] * widget_count)
+    field = Form(pdf)['agree']
+    widgets = pdf.Root.AcroForm.Fields[0].Kids
+    assert isinstance(field, CheckboxField)
+    assert set(field.states) == {Name.Yes, Name.Off}
+    assert field.on_value == Name.Yes
+    field.checked = True
+    assert field.checked is True
+    assert field.value == Name.Yes
+    assert [w.AS for w in widgets] == [Name.Yes] * widget_count
+    field.checked = False
+    assert field.checked is False
+    assert [w.AS for w in widgets] == [Name.Off] * widget_count
+
+
+def test_checkbox_widgets_with_different_on_states():
+    pdf = _make_checkbox_pdf('/A', '/B')
+    field = Form(pdf)['agree']
+    assert set(field.states) == {Name.A, Name.B, Name.Off}
+    field.checked = True
+    # Only the widgets that have the chosen state can show it.
+    assert field.value == Name.A
+    assert [w.AS for w in pdf.Root.AcroForm.Fields[0].Kids] == [Name.A, Name.Off]
+
+
 def test_radio(form):
     f = Form(form)
     field = f['Group4']

@@ -16,6 +16,13 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.18.7
+
+- Fixed {class}`pikepdf.form.CheckboxField` for a checkbox whose widgets are
+  its `/Kids`, such as a box that appears on several pages. Setting `checked`
+  raised `AttributeError`, and so did `states` and `on_value`. All widgets are
+  now updated.
+
 ## v10.18.6
 
 - Security: {func}`pikepdf.sanitize.remove_javascript` and
