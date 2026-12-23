@@ -44,6 +44,10 @@ entry:
     >>> pikepdf.sanitize.remove_javascript(pdf)
 ```
 
+Scripts in 3D and rich media content are not actions; use
+{func}`pikepdf.sanitize.remove_multimedia` to detach that content. Scripts inside
+an XFA form are not removed (see "What not to strip blindly" below).
+
 This may break form validation. Because many PDF viewers don't implement JavaScript, even PDFs that use it are typically designed to function and display correctly without it. JavaScript can alter the appearance of a PDF.
 
 ## Removing embedded files
@@ -72,8 +76,8 @@ A PDF can contain actions that reach out to the network or filesystem: URI links
 opt-in.
 
 {func}`pikepdf.sanitize.remove_external_access` removes all of these actions,
-wherever they are reachable (document, pages, annotations, form fields, and
-outline items). Link annotations are kept — so any visible underline or box is
+wherever they are reachable (document, pages and their navigation nodes,
+annotations, form fields, and outline items). Link annotations are kept — so any visible underline or box is
 preserved — but their triggering action is removed, rendering them inert:
 
 ```{eval-rst}

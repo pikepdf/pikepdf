@@ -291,6 +291,25 @@ def test_navigation_nodes_preserve_benign_action(pal):
     assert Name.NA not in node2
 
 
+def test_removes_multimedia_from_navigation_nodes(pal):
+    node1, node2 = _nav_nodes(
+        pal,
+        dict(NA=Dictionary(S=Name.Rendition, OP=1)),
+        dict(PA=Dictionary(S=Name.Sound)),
+    )
+    remove_multimedia(pal)
+    assert Name.NA not in node1
+    assert Name.PA not in node2
+
+
+def test_navigation_nodes_cyclic_guard(pal):
+    node1, node2 = _nav_nodes(pal, dict(NA=_js_action(pal)), dict(PA=_js_action(pal)))
+    node2.Next = node1
+    remove_javascript(pal)  # must terminate
+    assert Name.NA not in node1
+    assert Name.PA not in node2
+
+
 def test_malformed_navigation_nodes_tolerated(pal):
     pal.pages[0].obj.PresSteps = 42
     remove_javascript(pal)  # must not raise

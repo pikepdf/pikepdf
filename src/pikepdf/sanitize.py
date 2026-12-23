@@ -372,6 +372,10 @@ def remove_javascript(pdf: Pdf) -> None:
     removing it may break that. Most PDF viewers other than Acrobat do not
     fully execute PDF JavaScript and warn about or disable it.
 
+    Scripts that are not actions are out of scope: those in 3D and rich media
+    content, which :func:`remove_multimedia` detaches from their annotations,
+    and those inside XFA forms, which are not removed.
+
     This operation is idempotent and safe to call on a PDF that contains no
     JavaScript.
 
@@ -473,8 +477,9 @@ def remove_external_access(pdf: Pdf) -> None:
 
     Removes ``/URI``, ``/Launch``, ``/GoToR`` (remote go-to), ``/GoToE``
     (embedded go-to), ``/SubmitForm``, and ``/ImportData`` actions wherever they
-    are reachable from document, page, annotation, form-field, and outline
-    (bookmark) action slots, including actions chained via ``/Next``.
+    are reachable from document, page, navigation node, annotation, form-field,
+    and outline (bookmark) action slots, including actions chained via
+    ``/Next``.
 
     Link annotations are retained (so any visible underline or box is
     preserved) but their triggering action is removed, rendering them inert.
@@ -557,9 +562,10 @@ def remove_multimedia(pdf: Pdf) -> None:
 
     Neutralizes ``/Rendition``, ``/Movie``, ``/Sound``, and
     ``/RichMediaExecute`` actions (wherever reachable from document, page,
-    annotation, outline, and form-field action slots, including ``/Next``
-    chains), drops the document-level ``/Root/Names/Renditions`` name tree, and
-    defangs media-bearing annotations by stripping their media references:
+    navigation node, annotation, outline, and form-field action slots, including
+    ``/Next`` chains), drops the document-level ``/Root/Names/Renditions`` name
+    tree, and defangs media-bearing annotations by stripping their media
+    references:
 
     * ``Movie`` annotations lose their ``/Movie`` dictionary;
     * ``Sound`` annotations lose their ``/Sound`` stream;
