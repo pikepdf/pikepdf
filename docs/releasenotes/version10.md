@@ -30,6 +30,17 @@ the architecture notes on thread safety.
   {class}`pikepdf.sanitize.Sanitizer` steps missed the `/NA` and `/PA` actions
   of a page's navigation nodes (`/PresSteps`). They are now sanitized like
   every other action slot.
+- The {mod}`pikepdf.sanitize` steps that remove actions now keep the benign
+  `/Next` actions of a removed action that fills an action slot itself, as they
+  already did for one found further down a chain. Deleting an annotation's
+  `/A`, the catalog's `/OpenAction` or an `/AA` event outright also discarded
+  everything chained behind it, so a link that opened a URL and then jumped to a
+  page lost the jump as well. The first surviving action takes the slot, and any
+  siblings move onto its own `/Next`. Events that may hold only JavaScript, such
+  as a form field's `/K`, are still deleted. (#796)
+- The {mod}`pikepdf.sanitize` steps that remove actions no longer drop a benign
+  action because it appears more than once in a chain, which could also change
+  other links that shared the chain.
 
 ## v10.18.5
 
@@ -107,13 +118,6 @@ the architecture notes on thread safety.
   bit position 18 and is now 26, as the PDF specification defines it. Bit 18 is
   the choice field flag Combo, so a test against this flag missed a radio group
   that sets RadiosInUnison and matched a combo box that does not.
-- The {mod}`pikepdf.sanitize` steps that remove actions now keep the benign
-  `/Next` actions of a removed action that fills an action slot itself, as they
-  already did for one found further down a chain. Deleting an annotation's
-  `/A`, the catalog's `/OpenAction` or an `/AA` event outright also discarded
-  everything chained behind it, so a link that opened a URL and then jumped to a
-  page lost the jump as well. The first surviving action takes the slot, and any
-  siblings move onto its own `/Next`.
 
 ## v10.18.4
 

@@ -614,6 +614,128 @@ def test_hoisting_an_additional_action_keeps_the_aa_dictionary(pal):
     assert Name.C not in aa
 
 
+def _named(pdf, name, **extra):
+    return pdf.make_indirect(Dictionary(S=Name.Named, N=Name('/' + name), **extra))
+
+
+def _links(pdf, *actions):
+    """Install one link annotation on page 1 per action; return them."""
+    annots = [
+        pdf.make_indirect(
+            Dictionary(
+                Type=Name.Annot, Subtype=Name.Link, Rect=Array([0, 0, 9, 9]), A=action
+            )
+        )
+        for action in actions
+    ]
+    pdf.pages[0].obj.Annots = Array(annots)
+    return annots
+
+
+@pytest.mark.parametrize('extra', [{}, {'OP': 1}])
+def test_hoisted_rendition_loses_its_script(pal, extra):
+    # A script must not survive by moving into the slot of the one before it.
+    pal.Root.OpenAction = Dictionary(
+        S=Name.JavaScript,
+        JS=String('app.alert(1)'),
+        Next=Dictionary(S=Name.Rendition, JS=String('app.alert(2)'), **extra),
+    )
+    remove_javascript(pal)
+    if extra:
+        assert pal.Root.OpenAction.S == Name.Rendition
+        assert Name.JS not in pal.Root.OpenAction
+    else:
+        assert Name.OpenAction not in pal.Root
+
+
+def test_hoisting_from_navigation_node(pal):
+    action = _js_action(pal)
+    action.Next = Array(
+        [Dictionary(S=Name.Trans), Dictionary(S=Name.Rendition, JS=String('x'))]
+    )
+    pal.pages[0].obj.PresSteps = Dictionary(NA=action)
+    remove_javascript(pal)
+    assert pal.pages[0].obj.PresSteps.NA.S == Name.Trans
+    assert Name.Next not in pal.pages[0].obj.PresSteps.NA
+
+
+def test_hoisting_does_not_change_shared_survivor(pal):
+    # The first survivor is also the action of an unrelated link.
+    a, b, c = (_named(pal, n) for n in 'ABC')
+    js1, js2 = _js_action(pal), _js_action(pal)
+    js1.Next = Array([a, b])
+    js2.Next = Array([a, c])
+    link1, link2, link3 = _links(pal, a, js1, js2)
+
+    remove_javascript(pal)
+
+    assert link1.A.N == Name.A
+    assert Name.Next not in link1.A
+    assert (link2.A.N, link2.A.Next.N) == (Name.A, Name.B)
+    assert (link3.A.N, link3.A.Next.N) == (Name.A, Name.C)
+
+
+@pytest.mark.parametrize('js_first', [False, True])
+def test_repeated_benign_action_stays_in_shared_survivor(pal, js_first):
+    b = _named(pal, 'B')
+    a = _named(pal, 'A', Next=b)
+    js = _js_action(pal)
+    js.Next = Array([b, a])
+    links = _links(pal, *((js, a) if js_first else (a, js)))
+
+    remove_javascript(pal)
+
+    script_link, plain_link = links if js_first else reversed(links)
+    assert plain_link.A.Next.N == Name.B
+    assert script_link.A.N == Name.B
+    assert script_link.A.Next.N == Name.A
+    assert script_link.A.Next.Next.N == Name.B
+
+
+def test_shared_next_chain_is_not_walked_repeatedly(pal):
+    # Each level names the next one twice, so there are 2**40 paths.
+    node = _js_action(pal)
+    for _ in range(40):
+        node = pal.make_indirect(Dictionary(S=Name.GoTo, Next=Array([node, node])))
+    pal.Root.OpenAction = node
+    remove_javascript(pal)  # must finish promptly
+    for _ in range(39):
+        node = node.Next[0]
+    assert Name.Next not in node
+
+
+@pytest.mark.parametrize('event', ['K', 'F', 'V', 'C'])
+def test_field_script_event_is_not_given_another_action(pal, event):
+    # ISO 32000-2 Table 199: these events hold ECMAScript actions only.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    field = pal.make_indirect(Dictionary(T=String('f'), AA=Dictionary()))
+    field.AA[Name('/' + event)] = js
+    pal.Root.AcroForm = Dictionary(Fields=Array([field]))
+    remove_javascript(pal)
+    assert Name.AA not in field
+
+
+@pytest.mark.parametrize('event', ['WC', 'WS', 'DS', 'WP', 'DP'])
+def test_catalog_script_event_is_not_given_another_action(pal, event):
+    # ISO 32000-2 Table 200: these events hold ECMAScript actions only.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    pal.Root.AA = Dictionary()
+    pal.Root.AA[Name('/' + event)] = js
+    remove_javascript(pal)
+    assert Name.AA not in pal.Root
+
+
+def test_page_close_event_keeps_benign_successor(pal):
+    # /C is a script event on a form field, but any action on a page.
+    js = _js_action(pal)
+    js.Next = _named(pal, 'NextPage')
+    pal.pages[0].obj.AA = Dictionary(C=js)
+    remove_javascript(pal)
+    assert pal.pages[0].obj.AA.C.S == Name.Named
+
+
 def test_removes_gotoe_embedded_action(pal):
     annot = pal.make_indirect(
         Dictionary(

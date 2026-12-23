@@ -77,8 +77,10 @@ opt-in.
 
 {func}`pikepdf.sanitize.remove_external_access` removes all of these actions,
 wherever they are reachable (document, pages and their navigation nodes,
-annotations, form fields, and outline items). Link annotations are kept — so any visible underline or box is
-preserved — but their triggering action is removed, rendering them inert:
+annotations, form fields, and outline items). Link annotations are kept — so any
+visible underline or box is preserved — but their triggering action is removed.
+A link is then inert, unless the removed action chained to others that are kept,
+such as a jump to a page:
 
 ```{eval-rst}
 .. doctest::

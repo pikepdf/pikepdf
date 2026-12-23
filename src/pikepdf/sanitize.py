@@ -80,6 +80,12 @@ _MULTIMEDIA_SUBTYPES = frozenset(
     {Name.Rendition, Name.Movie, Name.Sound, Name.RichMediaExecute}
 )
 
+# Additional-actions (/AA) events that may hold only an ECMAScript action, on
+# the catalog (ISO 32000-2:2020, Table 200) and on form fields (Table 199). A
+# page's /C event is unrelated to a field's and may hold any action.
+_CATALOG_SCRIPT_EVENTS = frozenset({Name.WC, Name.WS, Name.DS, Name.WP, Name.DP})
+_FIELD_SCRIPT_EVENTS = frozenset({Name.K, Name.F, Name.V, Name.C})
+
 # Media-bearing annotation subtypes mapped to the entries that reference their
 # (possibly embedded or external) media, stripped when defanging.
 _MEDIA_ANNOT_KEYS: dict[Name, tuple[Name, ...]] = {
@@ -163,12 +169,18 @@ def _neutralize_next_chain(
     action: Object,
     targets: frozenset[Name],
     seen: ObjectSet,
+    done: ObjectSet,
     depth: int = 0,
 ) -> None:
     """Prune targeted actions from *action*'s /Next chain, in place.
 
     A pruned node's own (already-cleaned) /Next survivors are grafted upward so
     that legitimate downstream actions are preserved.
+
+    *seen* holds every action reached, and *done* those whose chain is already
+    clean. Actions may be shared with other slots, so a repeat of a clean action
+    is kept; only one that would close a cycle is dropped. A repeated targeted
+    action is not grafted again, which bounds the size of the result.
     """
     next_obj = action.get(Name.Next)
     if next_obj is None:
@@ -187,10 +199,15 @@ def _neutralize_next_chain(
         # such as a nested array, cannot be examined, so it is dropped.
         if not _is_action_dict(child):
             continue
+        if child in done:
+            if not _is_targeted_action(child, targets):
+                survivors.append(child)
+            continue
         if not seen.add(child):
             continue
         # Clean the child's own chain first, so grafted survivors are clean.
-        _neutralize_next_chain(child, targets, seen, depth + 1)
+        _neutralize_next_chain(child, targets, seen, done, depth + 1)
+        done.add(child)
         _strip_embedded_script(child, targets)
         if _is_targeted_action(child, targets):
             # Drop this child, but keep anything still hanging off its /Next.
@@ -214,7 +231,8 @@ def _hoist_successors(holder: Object, key: Name, action: Object) -> None:
     Called when the action filling a slot is itself removed. The slot holds one
     action dictionary, not an array, so when several survivors remain the first
     takes the slot and the others move onto its own /Next, which is the order a
-    viewer would have performed them in anyway.
+    viewer would have performed them in anyway. That is done to a copy, because
+    other slots may refer to the same action.
     """
     next_obj = action.get(Name.Next)
     successors = [] if next_obj is None else _as_actions(next_obj)
@@ -226,6 +244,7 @@ def _hoist_successors(holder: Object, key: Name, action: Object) -> None:
         first_next = first.get(Name.Next)
         tail = [] if first_next is None else _as_actions(first_next)
         chained = tail + rest
+        first = Dictionary(dict(first.items()))
         first[Name.Next] = chained[0] if len(chained) == 1 else Array(chained)
     holder[key] = first
 
@@ -234,30 +253,42 @@ def _neutralize_slot(
     holder: Object,
     key: Name,
     targets: frozenset[Name],
-    seen: ObjectSet,
+    *,
+    hoist: bool = True,
 ) -> None:
     """Neutralize a single-action slot, e.g. an annotation's /A.
 
     If the action's subtype is targeted it is removed and the survivors of its
-    own /Next chain take the slot; otherwise the chain is pruned in place.
+    own /Next chain take the slot, or the slot is deleted if *hoist* is False;
+    otherwise the chain is pruned in place.
     """
     action = holder.get(key)
     if action is None or not _is_action_dict(action):
         return  # e.g. /OpenAction holding a destination array
-    if not seen.add(action):
-        return
     _strip_embedded_script(action, targets)
-    if _is_targeted_action(action, targets):
+    targeted = _is_targeted_action(action, targets)
+    if targeted and not hoist:
+        del holder[key]
+        return
+    seen = ObjectSet([action])
+    if targeted:
         # Clean the chain before hoisting, so a targeted action cannot be
         # promoted into the slot it was chained behind.
-        _neutralize_next_chain(action, targets, seen)
+        _neutralize_next_chain(action, targets, seen, ObjectSet())
         _hoist_successors(holder, key, action)
         return
-    _neutralize_next_chain(action, targets, seen)
+    _neutralize_next_chain(action, targets, seen, ObjectSet())
 
 
-def _neutralize_additional_actions(holder: Object, targets: frozenset[Name]) -> None:
+def _neutralize_additional_actions(
+    holder: Object,
+    targets: frozenset[Name],
+    script_events: frozenset[Name] = frozenset(),
+) -> None:
     """Neutralize every event in *holder*'s /AA additional-actions dictionary.
+
+    An event in *script_events* may hold only an ECMAScript action, so no other
+    action takes the place of one removed from it.
 
     The /AA dictionary is dropped if it becomes empty.
     """
@@ -265,7 +296,8 @@ def _neutralize_additional_actions(holder: Object, targets: frozenset[Name]) -> 
     if not isinstance(aa, Dictionary):
         return
     for event_key in list(aa.keys()):
-        _neutralize_slot(aa, Name(event_key), targets, ObjectSet())
+        event = Name(event_key)
+        _neutralize_slot(aa, event, targets, hoist=event not in script_events)
     if len(aa.keys()) == 0:
         del holder[Name.AA]
 
@@ -275,8 +307,8 @@ def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
     root = pdf.Root
 
     # Document catalog.
-    _neutralize_slot(root, Name.OpenAction, targets, ObjectSet())
-    _neutralize_additional_actions(root, targets)
+    _neutralize_slot(root, Name.OpenAction, targets)
+    _neutralize_additional_actions(root, targets, _CATALOG_SCRIPT_EVENTS)
 
     # Pages and their annotations.
     for page in pdf.pages:
@@ -288,8 +320,8 @@ def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
             for annot in annots:
                 if not isinstance(annot, Dictionary):
                     continue
-                _neutralize_slot(annot, Name.A, targets, ObjectSet())
-                _neutralize_additional_actions(annot, targets)
+                _neutralize_slot(annot, Name.A, targets)
+                _neutralize_additional_actions(annot, targets, _FIELD_SCRIPT_EVENTS)
 
     # Interactive form fields.
     _neutralize_field_tree(root, targets)
@@ -315,8 +347,8 @@ def _neutralize_navigation_nodes(page: Object, targets: frozenset[Name]) -> None
             continue
         if not visited.add(node):
             continue
-        _neutralize_slot(node, Name.NA, targets, ObjectSet())
-        _neutralize_slot(node, Name.PA, targets, ObjectSet())
+        _neutralize_slot(node, Name.NA, targets)
+        _neutralize_slot(node, Name.PA, targets)
         stack.append(node.get(Name.Next))
         stack.append(node.get(Name.Prev))
 
@@ -345,8 +377,8 @@ def _neutralize_field_tree(root: Object, targets: frozenset[Name]) -> None:
             continue
         if not visited.add(node):
             continue
-        _neutralize_slot(node, Name.A, targets, ObjectSet())
-        _neutralize_additional_actions(node, targets)
+        _neutralize_slot(node, Name.A, targets)
+        _neutralize_additional_actions(node, targets, _FIELD_SCRIPT_EVENTS)
         kids = node.get(Name.Kids)
         if isinstance(kids, Array):
             stack.extend(kids)
@@ -370,7 +402,7 @@ def _neutralize_outlines(root: Object, targets: frozenset[Name]) -> None:
             continue
         if not visited.add(item):
             continue
-        _neutralize_slot(item, Name.A, targets, ObjectSet())
+        _neutralize_slot(item, Name.A, targets)
         stack.append(item.get(Name.Next))
         stack.append(item.get(Name.First))
 
@@ -507,7 +539,8 @@ def remove_external_access(pdf: Pdf) -> None:
     ``/Next``.
 
     Link annotations are retained (so any visible underline or box is
-    preserved) but their triggering action is removed, rendering them inert.
+    preserved) but their triggering action is removed. A link is then inert,
+    unless the removed action chained to others that are kept.
     Visible content and metadata are left intact.
 
     URI actions are usually benign hyperlinks; this function is a separate
