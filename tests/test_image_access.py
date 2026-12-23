@@ -2333,6 +2333,18 @@ def test_transcoded_jpeg_honors_pikepdf_limit(restore_pixel_limits):
         pim.as_pil_image()
 
 
+@pytest.mark.parametrize('declared', [(16, 16), (1, 1)])
+def test_transcoded_jpeg_warns_once(restore_pixel_limits, declared):
+    PdfImage.MAX_IMAGE_PIXELS = 200
+    pdf = pikepdf.Pdf.new()
+    xobj = _make_dct_rgb_xobject(pdf, Image.new('RGB', (16, 16)))
+    xobj.Width, xobj.Height = declared
+    xobj.DecodeParms = Dictionary(ColorTransform=0)
+    with pytest.warns(pikepdf.DecompressionBombWarning) as caught:
+        assert PdfImage(xobj).as_pil_image().size == (16, 16)
+    assert len(caught) == 1
+
+
 # --- Sub-byte unpacking of truncated image data ---------------------------
 
 
