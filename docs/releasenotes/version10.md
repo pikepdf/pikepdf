@@ -36,7 +36,8 @@ the architecture notes on thread safety.
   inline image data. The damaged inline image is left out of the result and a
   `UserWarning` is issued. {issue}`788`
 - {func}`pikepdf.parse_content_stream` now also warns when a content stream ends
-  inside an inline image. The PDF/A checker reports both kinds of damage as a
+  inside an inline image, and when a page's content ends with operands that no
+  operator follows, as it already did for other streams. The PDF/A checker reports both kinds of damage as a
   content stream that cannot be parsed; it used to accept a stream that ended
   inside an inline image without checking the operators after `BI`.
 - Fixed an abort in {meth}`pikepdf.Pdf.check_pdf_syntax` when a specialized
