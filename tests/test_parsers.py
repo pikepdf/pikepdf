@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import shutil
+import warnings
 from subprocess import PIPE, run
 
 import pytest
@@ -305,8 +306,27 @@ def test_end_inline_parse():
 def test_malformed_inline_image_is_ignored(content, operators, expected):
     pdf = pikepdf.new()
     stream = pdf.make_stream(content)
-    cs = parse_content_stream(stream, operators=operators)
+    with pytest.warns(UserWarning, match='Malformed inline image'):
+        cs = parse_content_stream(stream, operators=operators)
     assert [instruction.operator for instruction in cs] == expected
+
+
+@pytest.mark.parametrize('content', [b'q BI', b'q BI /W 1 Q', b'q BI /W 1 ID abc'])
+def test_unterminated_inline_image_warns(content):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(content)
+    with pytest.warns(UserWarning, match='Unexpected end of stream'):
+        cs = parse_content_stream(stream)
+    assert [instruction.operator for instruction in cs] == [Operator('q')]
+
+
+@pytest.mark.parametrize('operators', ['BI', 'q', 'BI ID EI', 'BI EI'])
+def test_well_formed_inline_image_does_not_warn(operators):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(b'q BI /W 1 /H 1 /CS /G /BPC 8 ID \x00 EI Q')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        parse_content_stream(stream, operators=operators)
 
 
 class TestMalformedContentStreamInstructions:

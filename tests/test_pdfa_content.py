@@ -654,9 +654,17 @@ def test_checker_parse_problems():
         check_stream(b'1 2')
 
 
-def test_checker_malformed_inline_image():
-    assert check_stream(b'BI EI') == ([], 0)
-    assert check_stream(b'BI /W 1 EI') == ([], 0)
+@pytest.mark.parametrize('content', [b'BI EI', b'BI /W 1 EI', b'BI 1 2 xx EI'])
+def test_checker_malformed_inline_image(content):
+    # The operators inside are not checked, so the stream must not pass
+    with pytest.warns(UserWarning, match='Malformed inline image'):
+        assert check_stream(content) == ([], 0)
+
+
+@pytest.mark.parametrize('content', [b'BI', b'BI 1 2 xx', b'BI /W 1 ID abc'])
+def test_checker_unterminated_inline_image(content):
+    with pytest.warns(UserWarning, match='Unexpected end of stream'):
+        assert check_stream(content) == ([], 0)
 
 
 _DEEP = 65
