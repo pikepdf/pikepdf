@@ -151,6 +151,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install UV for cibuildwheel
         run: |
           curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -204,6 +207,9 @@ jobs:
         run: |
           build-scripts/win-download-qpdf.ps1 $env:QPDF_VERSION ${{ matrix.platform }}
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install UV for cibuildwheel
         run: |
           powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
@@ -230,6 +236,9 @@ jobs:
   sdist:
     name: source distribution
     runs-on: ubuntu-22.04
+    env:
+      # Fail rather than quietly leave out the built-in JBIG2 decoder
+      SKBUILD_CMAKE_DEFINE: PIKEPDF_RUST=ON
     steps:
       - uses: actions/checkout@v6
 
@@ -237,6 +246,9 @@ jobs:
         name: Install Python
         with:
           python-version: "3.11"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Install apt packages
         run: |
@@ -275,6 +287,18 @@ jobs:
 
       - name: Install build dependencies for --no-build-isolation
         run: python -m pip install "scikit-build-core>=0.10" "nanobind>=2.5.0"
+
+      - name: Build without Rust and test the fallback to jbig2dec
+        env:
+          SKBUILD_CMAKE_DEFINE: PIKEPDF_RUST=OFF
+        run: |
+          python -m venv v-norust
+          source v-norust/bin/activate
+          python -m pip install --upgrade pip
+          python -m pip install . --group test
+          python -c "from pikepdf.jbig2 import JBIG2Decoder, get_decoder; assert type(get_decoder()) is JBIG2Decoder"
+          python -m pytest -nauto tests/test_jbig2.py tests/test_core_stubs.py
+          deactivate
 
       # GCC's link-time optimizer reports one-definition rule violations, which
       # can pass every test here and crash on another platform (issue #757).

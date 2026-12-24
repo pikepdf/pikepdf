@@ -363,6 +363,7 @@ void init_annotation(py::module_ &m);
 // From embeddedfiles.cpp
 void init_embeddedfiles(py::module_ &m);
 // From job.cpp
+void init_jbig2(py::module_ &m);
 void init_job(py::module_ &m);
 // From logger.cpp
 void init_logger(py::module_ &m);

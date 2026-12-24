@@ -19,6 +19,8 @@ pikepdf requires:
   automatically by the build system)
 - libqpdf {{ qpdf_min_version }} or higher from the
   [qpdf](https://qpdf.org) project.
+- [Rust](https://rustup.rs) 1.92 or higher, including `cargo`, for the built-in
+  JBIG2 decoder. This is optional: see {ref}`below <source-build-rust>`.
 
 pikepdf uses [uv](https://docs.astral.sh/uv/) as its package manager. The
 commands below use `uv`; install it first if you haven't already. (Plain `pip`
@@ -44,6 +46,34 @@ not pick the correct compiler so one may need to set environment variables
 `import pikepdf._core` will throw an `ImportError` about a missing
 symbol.
 :::
+
+(source-build-rust)=
+
+## Rust and the JBIG2 decoder
+
+pikepdf's built-in decoder for JBIG2 images is written in Rust. If the build
+finds no Rust, or one that is too old, or cannot download the Rust packages it
+needs from [crates.io](https://crates.io), it leaves the decoder out. pikepdf
+then decodes JBIG2 images by running
+[jbig2dec](https://github.com/ArtifexSoftware/jbig2dec), if that is installed.
+
+The CMake option `PIKEPDF_RUST` controls this. `AUTO`, the default, behaves as
+above. `ON` makes the build fail if the decoder cannot be included, and `OFF`
+always leaves it out. For example:
+
+```bash
+uv pip install -C cmake.define.PIKEPDF_RUST=ON .
+```
+
+To build without network access, run `cargo fetch --locked` in `src/rust`
+beforehand, or configure cargo to use
+[vendored sources](https://doc.rust-lang.org/cargo/commands/cargo-vendor.html).
+
+To find out whether an installed pikepdf has the decoder:
+
+```bash
+python -c "from pikepdf.jbig2 import BuiltinJBIG2Decoder as D; print(D().available())"
+```
 
 ## {fa}`linux` {fa}`apple` GCC or Clang, linking to system libraries
 

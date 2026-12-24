@@ -16,6 +16,19 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.0
+
+- pikepdf now has a built-in decoder for JBIG2 images, based on
+  [hayro-jbig2](https://github.com/LaurenzV/hayro), and binary wheels no longer
+  need the external program jbig2dec. The new decoder supports parts of the
+  JBIG2 specification that jbig2dec decodes incorrectly. Some damaged images
+  that jbig2dec partly decoded may now raise
+  {class}`pikepdf.DataDecodingError`. To keep using jbig2dec, call
+  `pikepdf.jbig2.set_decoder(pikepdf.jbig2.JBIG2Decoder())`.
+- Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
+  newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
+  before. See {ref}`source-build-rust`.
+
 ## v10.19.0
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a

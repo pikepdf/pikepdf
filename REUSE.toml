@@ -4,7 +4,7 @@ SPDX-PackageSupplier = "James R. Barlow <james@purplerock.ca>"
 SPDX-PackageDownloadLocation = "https://github.com/pikepdf/pikepdf"
 
 [[annotations]]
-path = ["uv.lock", "third-party-licenses/README.md"]
+path = ["src/rust/Cargo.lock", "uv.lock", "third-party-licenses/README.md"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2025 James R. Barlow"
 SPDX-License-Identifier = "MPL-2.0"
@@ -72,6 +72,18 @@ SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
 path = "third-party-licenses/CC-BY-4.0-veraPDF.txt"
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["veraPDF Consortium", "Creative Commons Corporation"]
+SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
+
+[[annotations]]
+path = "third-party-licenses/hayro.txt"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The Hayro Authors"
+SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
+
+[[annotations]]
+path = "third-party-licenses/rust-std.txt"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "The Rust Project Contributors"
 SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
 
 [[annotations]]

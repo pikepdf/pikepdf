@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import struct
 import subprocess
 import zlib
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -23,8 +26,13 @@ from pikepdf import (
     PdfError,
     PdfImage,
     UnsupportedImageTypeError,
+    _core,
 )
-from pikepdf.jbig2 import JBIG2Decoder, JBIG2DecoderInterface
+from pikepdf.jbig2 import (
+    BuiltinJBIG2Decoder,
+    JBIG2Decoder,
+    JBIG2DecoderInterface,
+)
 
 
 @pytest.fixture
@@ -104,18 +112,26 @@ def test_jbig2_not_available(jbig2: Any, patch_jbig2dec: Callable[..., None]):
         pim.as_pil_image()
 
 
+needs_decoder = pytest.mark.skipif(
+    not pikepdf.jbig2.get_decoder().available(), reason="no JBIG2 decoder available"
+)
+
+needs_builtin = pytest.mark.skipif(
+    not _core._jbig2_builtin_available(), reason="built without the JBIG2 decoder"
+)
+
 needs_jbig2dec = pytest.mark.skipif(
-    not pikepdf.jbig2.get_decoder().available(), reason="jbig2dec not installed"
+    not JBIG2Decoder().available(), reason="jbig2dec not installed"
 )
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2_extractor(jbig2: Any):
     xobj, _pdf = jbig2
     pikepdf.jbig2.get_decoder().decode_jbig2(xobj.read_raw_bytes(), b'')
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2(jbig2: Any):
     xobj, _pdf = jbig2
     pim = PdfImage(xobj)
@@ -124,7 +140,7 @@ def test_jbig2(jbig2: Any):
     assert im.getpixel((0, 0)) == 0  # Ensure loaded
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2_decodeparms_null_issue317(jbig2: Any):
     xobj, _pdf = jbig2
     xobj.stream_dict = Object.parse(
@@ -145,7 +161,7 @@ def test_jbig2_decodeparms_null_issue317(jbig2: Any):
     assert im.getpixel((0, 0)) == 0  # Ensure loaded
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2_global(first_image_in):
     xobj, _pdf = first_image_in('jbig2global.pdf')
     pim = PdfImage(xobj)
@@ -154,7 +170,7 @@ def test_jbig2_global(first_image_in):
     assert im.getpixel((0, 0)) == 255  # Ensure loaded
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2_global_palette(first_image_in):
     xobj, _pdf = first_image_in('jbig2global.pdf')
     xobj.ColorSpace = pikepdf.Array(
@@ -244,17 +260,17 @@ def invalid_jbig2_image(pdf: Pdf) -> pikepdf.Stream:
     return st
 
 
-@needs_jbig2dec
+@needs_decoder
 def test_jbig2_invalid_payload_is_data_decoding_error():
     """Owner repro from #735: invalid JBIG2 data must not leak RuntimeError."""
     pdf = Pdf.new()
     with pytest.raises(DataDecodingError) as excinfo:
         PdfImage(invalid_jbig2_image(pdf)).as_pil_image()
 
-    # The message must be jbig2dec's complaint, not a Python traceback smuggled
+    # The message must be the decoder's complaint, not a Python traceback smuggled
     # through as text (which is what python_error::what() would have given us).
     msg = str(excinfo.value)
-    assert 'jbig2dec' in msg
+    assert 'failed to decode JBIG2 image data' in msg
     assert 'Traceback' not in msg
 
 
@@ -496,3 +512,131 @@ def test_jbig2_globals_compressed_reach_decoder(recording_decoder, globals_filte
     image.DecodeParms = Dictionary(JBIG2Globals=globals_)
     assert image.read_bytes(pikepdf.StreamDecodeLevel.specialized) == b'\x42' * 10
     assert recording_decoder.seen == [(b'\x00' * 10, b'globals')]
+
+
+def jbig2_segment(number: int, segment_type: int, data: bytes) -> bytes:
+    """Build a segment of page 1 that refers to no other segments."""
+    return struct.pack('>IBBBI', number, segment_type, 0, 1, len(data)) + data
+
+
+def blank_jbig2_page(width: int, height: int, *, black: bool = False) -> bytes:
+    """Build a page that has no regions, only its default pixel value."""
+    flags = 0x04 if black else 0
+    return jbig2_segment(0, 48, struct.pack('>IIIIBH', width, height, 0, 0, flags, 0))
+
+
+def image_streams(xobj: pikepdf.Object) -> tuple[bytes, bytes]:
+    parms = xobj.get(Name.DecodeParms)
+    if parms is None or Name.JBIG2Globals not in parms:
+        return xobj.read_raw_bytes(), b''
+    return xobj.read_raw_bytes(), parms.JBIG2Globals.read_bytes()
+
+
+@needs_builtin
+def test_builtin_decoder_is_default():
+    assert isinstance(pikepdf.jbig2._default_decoder(), BuiltinJBIG2Decoder)
+    assert BuiltinJBIG2Decoder().available()
+
+
+def test_default_decoder_falls_back_to_jbig2dec(monkeypatch):
+    monkeypatch.setattr(pikepdf.jbig2, '_jbig2_builtin_available', lambda: False)
+    assert isinstance(pikepdf.jbig2._default_decoder(), JBIG2Decoder)
+    assert not BuiltinJBIG2Decoder().available()
+    with pytest.raises(DependencyError, match='built without'):
+        BuiltinJBIG2Decoder().check_available()
+
+
+@pytest.mark.skipif(
+    _core._jbig2_builtin_available(), reason="built with the JBIG2 decoder"
+)
+def test_builtin_missing_raises_dependency_error():
+    with pytest.raises(DependencyError, match='built without'):
+        BuiltinJBIG2Decoder().decode_jbig2(blank_jbig2_page(8, 1), b'')
+
+
+# Digests of the output of jbig2dec 0.20
+@needs_builtin
+@pytest.mark.parametrize(
+    'filename, digest',
+    [
+        (
+            'jbig2.pdf',
+            '364846329dcfdbb02df6c16c50bffafc24c4f6ed5d0a43e83cda0b195ae79eb5',
+        ),
+        (
+            'jbig2global.pdf',
+            'e208504bbdc95fc27c97b8e331b4334f954a4782ecd8d65c371a21a5d3bfb9b4',
+        ),
+    ],
+)
+def test_builtin_decodes_known_images(first_image_in, filename, digest):
+    xobj, _pdf = first_image_in(filename)
+    decoded = BuiltinJBIG2Decoder().decode_jbig2(*image_streams(xobj))
+    assert hashlib.sha256(decoded).hexdigest() == digest
+
+
+@needs_builtin
+@needs_jbig2dec
+@pytest.mark.parametrize('filename', ['jbig2.pdf', 'jbig2global.pdf'])
+def test_builtin_agrees_with_jbig2dec(first_image_in, filename):
+    xobj, _pdf = first_image_in(filename)
+    streams = image_streams(xobj)
+    assert BuiltinJBIG2Decoder().decode_jbig2(*streams) == JBIG2Decoder().decode_jbig2(
+        *streams
+    )
+
+
+@needs_builtin
+@pytest.mark.parametrize(
+    'width, black, row',
+    [
+        (8, False, b'\xff'),
+        (8, True, b'\x00'),
+        (10, False, b'\xff\xc0'),
+        (10, True, b'\x00\x00'),
+        (33, False, b'\xff\xff\xff\xff\x80'),
+    ],
+)
+def test_builtin_polarity_and_padding(width, black, row):
+    # PDF wants 0 for black, the opposite of JBIG2, and rows padded to a byte.
+    page = blank_jbig2_page(width, 3, black=black)
+    assert BuiltinJBIG2Decoder().decode_jbig2(page, b'') == row * 3
+
+
+@needs_builtin
+@pytest.mark.parametrize(
+    'data, globals_',
+    [
+        (b'', b''),
+        (b'\x00' * 50, b''),
+        (blank_jbig2_page(0, 0), b''),
+        (blank_jbig2_page(0x3FFFFF, 0x3FFFFF), b''),
+        (blank_jbig2_page(8, 8)[:-4], b''),
+    ],
+    ids=['empty', 'zeros', 'no-pixels', 'huge', 'truncated'],
+)
+def test_builtin_invalid_data(data, globals_):
+    with pytest.raises(DataDecodingError, match='failed to decode JBIG2 image data'):
+        BuiltinJBIG2Decoder().decode_jbig2(data, globals_)
+
+
+@needs_builtin
+def test_builtin_tolerates_missing_globals(first_image_in):
+    # Like jbig2dec, leave out what cannot be decoded, but keep the page size.
+    xobj, _pdf = first_image_in('jbig2global.pdf')
+    page, globals_ = image_streams(xobj)
+    decoder = BuiltinJBIG2Decoder()
+    size = len(decoder.decode_jbig2(page, globals_))
+    for damaged in (b'', b'\x01\x02\x03', globals_[:1000]):
+        assert decoder.decode_jbig2(page, damaged) == b'\xff' * size
+
+
+@needs_builtin
+def test_builtin_concurrent(first_image_in):
+    xobj, _pdf = first_image_in('jbig2global.pdf')
+    streams = image_streams(xobj)
+    decoder = BuiltinJBIG2Decoder()
+    expected = decoder.decode_jbig2(*streams)
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: decoder.decode_jbig2(*streams), range(16)))
+    assert all(result == expected for result in results)

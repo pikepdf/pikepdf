@@ -3,8 +3,9 @@
 
 """Integrate JBIG2 image decoding.
 
-Requires third-party JBIG2 decoder in the form of an external program, like
-jbig2dec.
+pikepdf normally has a built-in decoder. If it was built from source without
+one, it falls back to an external program, jbig2dec, which must be installed
+separately.
 """
 
 from __future__ import annotations
@@ -20,7 +21,11 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
-from pikepdf._core import DataDecodingError
+from pikepdf._core import (
+    DataDecodingError,
+    _jbig2_builtin_available,
+    _jbig2_builtin_decode,
+)
 from pikepdf._exceptions import DependencyError
 
 if sys.platform == 'win32':
@@ -60,8 +65,28 @@ class JBIG2DecoderInterface(ABC):
             return True
 
 
+class BuiltinJBIG2Decoder(JBIG2DecoderInterface):
+    """JBIG2 decoder that is part of pikepdf.
+
+    It is missing if pikepdf was built from source without a suitable Rust
+    toolchain.
+
+    .. versionadded:: 10.20
+    """
+
+    def check_available(self) -> None:
+        """Check if pikepdf was built with this decoder."""
+        if not _jbig2_builtin_available():
+            raise DependencyError("pikepdf was built without its JBIG2 decoder")
+
+    def decode_jbig2(self, jbig2: bytes, jbig2_globals: bytes) -> bytes:
+        """Decode JBIG2 from binary data, returning decoded bytes."""
+        self.check_available()
+        return _jbig2_builtin_decode(jbig2, jbig2_globals)
+
+
 class JBIG2Decoder(JBIG2DecoderInterface):
-    """JBIG2 decoder implementation."""
+    """JBIG2 decoder that runs the external program jbig2dec."""
 
     def __init__(
         self,
@@ -158,7 +183,13 @@ class JBIG2Decoder(JBIG2DecoderInterface):
                 return None
 
 
-_jbig2_decoder: JBIG2DecoderInterface = JBIG2Decoder()
+def _default_decoder() -> JBIG2DecoderInterface:
+    if _jbig2_builtin_available():
+        return BuiltinJBIG2Decoder()
+    return JBIG2Decoder()
+
+
+_jbig2_decoder: JBIG2DecoderInterface = _default_decoder()
 
 
 def get_decoder() -> JBIG2DecoderInterface:

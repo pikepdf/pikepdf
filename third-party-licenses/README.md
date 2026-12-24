@@ -58,6 +58,8 @@ example, not a guarantee. To determine the versions in a specific wheel:
 | --- | --- | --- | --- | --- |
 | [qpdf](https://github.com/qpdf/qpdf) | 12.4.4 | separate shared library (`libqpdf`/`qpdf30.dll`) | Apache-2.0 | [`qpdf.txt`](qpdf.txt) |
 | [libjpeg-turbo](https://libjpeg-turbo.org/) | varies, see below | separate shared library on Linux/macOS; statically linked into `qpdf30.dll` on Windows | IJG + BSD-3-Clause + Zlib | [`libjpeg-turbo.txt`](libjpeg-turbo.txt), [`libjpeg-turbo-README.ijg.txt`](libjpeg-turbo-README.ijg.txt) |
+| [hayro-jbig2](https://github.com/LaurenzV/hayro) and hayro-ccitt | 0.5.0 and 0.6.0 | **statically linked** into `pikepdf/_core` | MIT (or Apache-2.0) | [`hayro.txt`](hayro.txt) |
+| [Rust standard library](https://github.com/rust-lang/rust) | current stable at build time | **statically linked** into `pikepdf/_core` | MIT (or Apache-2.0) | [`rust-std.txt`](rust-std.txt) |
 
 libjpeg-turbo comes from the build platform, so its version differs per wheel:
 1.5.3 (manylinux, AlmaLinux 8), 3.1.0 (musllinux, Alpine), 3.2.0 (macOS,
