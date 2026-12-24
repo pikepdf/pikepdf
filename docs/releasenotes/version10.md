@@ -28,6 +28,16 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Fixed {meth}`pikepdf.JobBuilder.normalize_content`, which always raised
+  {class}`pikepdf.JobUsageError`.
+- Fixed {meth}`pikepdf.JobBuilder.set` for `compress_streams`,
+  `keep_files_open` and `normalize_content`, which qpdf takes as `y` or `n`.
+  `False` was ignored, so `set(compress_streams=False)` still compressed
+  streams, and `True` raised {class}`pikepdf.JobUsageError`.
+  `remove_unreferenced_resources`, which qpdf takes as `auto`, `yes` or `no`,
+  had the same problem with `False` and `True`. `int`, `float` and path-like
+  values, as in `set(compression_level=9)`, are now converted to strings, as
+  documented, instead of raising an error.
 
 ## v10.19.0
 
