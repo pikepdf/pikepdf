@@ -16,6 +16,11 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## Unreleased
+
+- Release builds now check qpdf source tarballs and Windows zips against
+  pinned SHA-256 hashes before extracting them.
+
 ## v10.19.0
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a

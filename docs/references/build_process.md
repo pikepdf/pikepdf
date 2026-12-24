@@ -5,6 +5,17 @@ build-deploy workflow.
 
 For general build instructions, see {ref}`source-build`.
 
+## qpdf downloads
+
+The build checks each download against `build-scripts/qpdf.sha256` before
+extraction. Linux uses `sha256sum`, macOS falls back to `shasum -a 256`,
+and Windows uses `Get-FileHash`.
+
+When changing qpdf versions in `pyproject.toml`, verify each new archive
+against the release's `qpdf-<version>.sha256` and copy its line into the list.
+`QPDF_VERSION` needs the source tarball and both Windows zips (`msvc64` and
+`msvc-arm64`). The `sdist` and `docs` jobs need the `QPDF_MIN_VERSION` tarball.
+
 ## Crypto provider
 
 qpdf can get its MD5, RC4, SHA-2 and AES from its own native implementation, from
