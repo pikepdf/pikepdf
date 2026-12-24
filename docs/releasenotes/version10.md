@@ -16,6 +16,15 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.19.1
+
+- Fixed {attr}`pikepdf.Page.label` for page numbers above 27 written in letters
+  (`/S /A` or `/S /a`). pikepdf counted AA, AB, AC, like the columns of a
+  spreadsheet, but the PDF specification (ISO 32000-2, Table 161) repeats one
+  letter: A to Z, then AA, BB, CC to ZZ, then AAA. Labels now match the ones PDF
+  viewers show. A number above 5000 is written in decimal digits with a warning,
+  as it already was for Roman numerals.
+
 ## v10.19.0
 
 - Security: {meth}`pikepdf.PdfImage.as_pil_image` now checks the size in a
