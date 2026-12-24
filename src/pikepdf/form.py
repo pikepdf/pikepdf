@@ -384,20 +384,41 @@ class CheckboxField(_FieldWrapper):
     """Represents a checkbox field."""
 
     @property
+    def _widgets(self) -> Sequence[Object]:
+        """The dictionaries that carry this checkbox's appearances.
+
+        A checkbox with one widget is usually merged with it. Otherwise, for example
+        when the same box appears on several pages, the widgets are its /Kids. Kids
+        with a /T are fields of their own, and a widget with an empty /Rect may have
+        no appearances; neither is included.
+        """
+        obj = self._field.obj
+        if Name.AP in obj or Name.Kids not in obj:
+            return (obj,)
+        return tuple(
+            kid
+            for kid in cast('Sequence[Object]', obj.Kids)
+            if Name.T not in kid and Name.AP in kid
+        )
+
+    @property
     def states(self) -> Sequence[Name]:
         """List the possible states for this checkbox.
 
         Typically this will be /Off plus one additional arbitrary value representing the
         on state.
         """
-        return tuple(Name(key) for key in self._field.obj.AP.N.keys())
+        states: dict[str, None] = {}  # Ordered set
+        for widget in self._widgets:
+            states.update(dict.fromkeys(widget.AP.N.keys()))
+        return tuple(Name(state) for state in states)
 
     @property
     def on_value(self) -> Name:
         """The underlying value associated with this checkbox's "on" state."""
-        for name in self._field.obj.AP.N.keys():
-            if name != Name.Off:
-                return Name(name)
+        for state in self.states:
+            if state != Name.Off:
+                return state
         raise RuntimeError("Checkbox has no on state")
 
     @property
@@ -413,14 +434,18 @@ class CheckboxField(_FieldWrapper):
     @checked.setter
     @_holding_form_lock
     def checked(self, checked: bool) -> None:
-        if checked:
-            states = set(self._field.obj.AP.N.keys())
-            states.discard(str(Name.Off))
-            self._field.set_value(Name(states.pop()))
-        else:
-            self._field.set_value(Name.Off)
-        # Appearance stream generation not needed for checkboxes, and QDPF already sets
-        # /AS when it sets /V, so no further action needed
+        value = self.on_value if checked else Name.Off
+        obj = self._field.obj
+        widgets = self._widgets
+        if len(widgets) == 1 and widgets[0] == obj:
+            # QPDF also sets /AS when it sets /V, so no further action needed
+            self._field.set_value(value)
+            return
+        # QPDF only updates the first widget, so set each one here. Appearance stream
+        # generation is not needed for checkboxes.
+        obj.V = value
+        for widget in widgets:
+            widget.AS = value if value in widget.AP.N else Name.Off
 
 
 class RadioButtonGroup(_FieldWrapper):

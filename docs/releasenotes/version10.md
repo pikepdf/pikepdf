@@ -24,6 +24,10 @@ the architecture notes on thread safety.
   letter: A to Z, then AA, BB, CC to ZZ, then AAA. Labels now match the ones PDF
   viewers show. A number above 5000 is written in decimal digits with a warning,
   as it already was for Roman numerals.
+- Fixed {class}`pikepdf.form.CheckboxField` for a checkbox whose widgets are
+  its `/Kids`, such as a box that appears on several pages. Setting `checked`
+  raised `AttributeError`, and so did `states` and `on_value`. All widgets are
+  now updated.
 
 ## v10.19.0
 
