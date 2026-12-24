@@ -420,6 +420,25 @@ def test_extended_appearance_generator_multiline_text(dd0293):
     assert b"nonsense" in stream
 
 
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize(
+    'leading, line_spacing',
+    [
+        (1150, Decimal('11.5')),  # The full line spacing, in glyph space
+        (33, 10),  # Only the gap between lines, so the font size is used
+    ],
+)
+def test_multiline_font_leading_is_in_glyph_space(
+    leading, line_spacing, conversion_mode
+):
+    with _make_multiline_text_field_pdf(100, conversion_mode=conversion_mode) as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.FontDescriptor.Leading = leading
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'A\nB'
+        [inst] = pikepdf.parse_content_stream(field._field.obj.AP.N, 'TL')
+        assert pikepdf.unbox(inst.operands[0]) == line_spacing
+
+
 def test_extended_appearance_generator_explicit_mode(va210966):
     """Appearance generation lays out text with numbers, in either mode.
 
