@@ -95,7 +95,7 @@ docker run --rm -it --security-opt seccomp=unconfined \
     -v "$PWD":/src:ro ghcr.io/nascheme/cpython-tsan:3.14t bash
 
 # The rest runs inside the container
-apt-get update && apt-get install -y cmake libjpeg-dev wget
+apt-get update && apt-get install -y cmake curl libjpeg-dev wget
 cp -r /src /pikepdf && cd /pikepdf && rm -rf build qpdf .venv*
 export PYENV_VERSION=$(cd / && pyenv global)  # ignore pikepdf's .python-version
 export CFLAGS="-fsanitize=thread -g" CXXFLAGS="-fsanitize=thread -g" \
@@ -105,8 +105,12 @@ export CFLAGS="-fsanitize=thread -g" CXXFLAGS="-fsanitize=thread -g" \
 set -a; . <(python build-scripts/environ-from-pyproject.py); set +a
 bash build-scripts/posix-build-wheel-deps.bash
 
+# Rust, for the built-in JBIG2 decoder (which is not itself instrumented)
+bash build-scripts/posix-install-rust.bash
+
 # pikepdf._core, instrumented, with debug information for readable reports
 SKBUILD_CMAKE_BUILD_TYPE=RelWithDebInfo SKBUILD_INSTALL_STRIP=false \
+    SKBUILD_CMAKE_DEFINE=PIKEPDF_RUST=ON \
     python -m pip install --group test .
 
 cat /work/tsan_suppressions/cpython.txt tests/tsan_suppressions.txt > /tmp/supp.txt
