@@ -226,7 +226,7 @@ if(_pikepdf_have_rust)
     # What Rust's standard library needs, from
     # rustc --print native-static-libs --crate-type staticlib
     if(WIN32)
-        set(_pikepdf_rust_system_libs kernel32 ntdll userenv ws2_32 dbghelp)
+        set(_pikepdf_rust_system_libs kernel32 ntdll userenv ws2_32 dbghelp synchronization)
     elseif(APPLE)
         set(_pikepdf_rust_system_libs "")
     else()
