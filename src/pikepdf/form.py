@@ -388,12 +388,18 @@ class CheckboxField(_FieldWrapper):
         """The dictionaries that carry this checkbox's appearances.
 
         A checkbox with one widget is usually merged with it. Otherwise, for example
-        when the same box appears on several pages, the widgets are its /Kids.
+        when the same box appears on several pages, the widgets are its /Kids. Kids
+        with a /T are fields of their own, and a widget with an empty /Rect may have
+        no appearances; neither is included.
         """
         obj = self._field.obj
         if Name.AP in obj or Name.Kids not in obj:
             return (obj,)
-        return tuple(cast('Sequence[Object]', obj.Kids))
+        return tuple(
+            kid
+            for kid in cast('Sequence[Object]', obj.Kids)
+            if Name.T not in kid and Name.AP in kid
+        )
 
     @property
     def states(self) -> Sequence[Name]:

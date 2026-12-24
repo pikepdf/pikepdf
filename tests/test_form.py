@@ -169,6 +169,41 @@ def test_checkbox_widgets_with_different_on_states():
     assert [w.AS for w in pdf.Root.AcroForm.Fields[0].Kids] == [Name.A, Name.Off]
 
 
+@pytest.mark.parametrize('bare_index', [0, 1])
+def test_checkbox_widget_without_appearance(bare_index):
+    # A widget with an empty /Rect need not have an /AP (ISO 32000-2, 12.5.2)
+    pdf = _make_checkbox_pdf('/Yes', '/Yes')
+    widgets = pdf.Root.AcroForm.Fields[0].Kids
+    bare, normal = widgets[bare_index], widgets[1 - bare_index]
+    bare.Rect = Array([0, 0, 0, 0])
+    del bare.AP
+    del bare.AS
+    field = Form(pdf)['agree']
+    assert set(field.states) == {Name.Yes, Name.Off}
+    field.checked = True
+    assert field.value == Name.Yes
+    assert normal.AS == Name.Yes
+    field.checked = False
+    assert field.value == Name.Off
+    assert normal.AS == Name.Off
+    assert Name.AS not in bare
+
+
+def test_checkbox_parent_of_other_fields():
+    # Kids with a /T are fields in their own right, not widgets of the parent
+    pdf = _make_checkbox_pdf('/Yes', '/Yes')
+    parent = pdf.Root.AcroForm.Fields[0]
+    for name, kid in zip('ab', parent.Kids, strict=True):
+        kid.T = String(name)
+    form = Form(pdf)
+    with pytest.raises(RuntimeError, match='no on state'):
+        form['agree'].checked = True
+    assert parent.V == Name.Off
+    assert [kid.AS for kid in parent.Kids] == [Name.Off, Name.Off]
+    form['agree.a'].checked = True
+    assert [kid.AS for kid in parent.Kids] == [Name.Yes, Name.Off]
+
+
 def test_radio(form):
     f = Form(form)
     field = f['Group4']
