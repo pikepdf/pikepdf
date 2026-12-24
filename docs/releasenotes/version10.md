@@ -28,6 +28,9 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Fixed {attr}`pikepdf.JavaScriptAction.javascript` for a script stored in a
+  stream, which ISO 32000-2 (Table 221) allows. It returned
+  `pikepdf.Stream(...)` text instead of the script.
 
 ## v10.19.0
 
