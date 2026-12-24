@@ -36,16 +36,17 @@ def update_xmp_pdfversion(pdf: Pdf, version: str) -> None:
 
 
 def _alpha(n: int) -> str:
-    """Excel-style column numbering A..Z, AA..AZ..BA..ZZ.., AAA."""
-    if n < 1:
+    """Convert integer n to page label letters: A to Z, AA to ZZ, AAA to ZZZ...
+
+    Each range has 26 labels that repeat one letter, so AA is followed by BB.
+    See ISO 32000-2, 12.4.2, Table 161.
+    """
+    # The label gets longer as n grows, and /St can be any integer, so stop
+    # where Roman numerals do.
+    if not (1 <= n <= 5000):
         raise ValueError(f"Can't represent {n} in alphabetic numbering")
-    p = []
-    while n > 0:
-        n, r = divmod(n - 1, 26)
-        p.append(r)
-    base = ord('A')
-    ords = [(base + v) for v in reversed(p)]
-    return ''.join(chr(o) for o in ords)
+    repeats, letter = divmod(n - 1, 26)
+    return chr(ord('A') + letter) * (repeats + 1)
 
 
 def _roman(n: int) -> str:
@@ -119,8 +120,8 @@ def label_from_label_dict(label_dict: int | Integer | Dictionary) -> str:
             try:
                 label += style_fn(numeric_value)
             except ValueError:
-                # Letters start at 1 and Roman numerals run from 1 to 5000;
-                # outside that, keep the number in decimal digits.
+                # Letters and Roman numerals run from 1 to 5000; outside that,
+                # keep the number in decimal digits.
                 warn(
                     f"Page label number {numeric_value} cannot be represented "
                     f"in page label style {style}",
