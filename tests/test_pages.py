@@ -6,6 +6,7 @@ from __future__ import annotations
 import gc
 from contextlib import suppress
 from shutil import copy
+from string import ascii_uppercase
 
 import pytest
 
@@ -485,9 +486,16 @@ def test_page_index_foreign_page(fourpages, sandwich):
         (lambda: Dictionary(P='A-', S=Name.D, St=2), 'A-2', None, None),
         (lambda: Dictionary(S=Name.R, St=42), 'XLII', None, None),
         (lambda: Dictionary(S=Name.r, St=1729), 'mdccxxix', None, None),
+        # Letters run A to Z, AA to ZZ, AAA to ZZZ and so on, 26 labels each
+        # (ISO 32000-2, Table 161)
+        (lambda: Dictionary(S=Name.A, St=26), 'Z', None, None),
+        (lambda: Dictionary(S=Name.A, St=27), 'AA', None, None),
+        (lambda: Dictionary(S=Name.A, St=28), 'BB', None, None),
+        (lambda: Dictionary(S=Name.A, St=52), 'ZZ', None, None),
+        (lambda: Dictionary(S=Name.A, St=53), 'AAA', None, None),
         (
             lambda: Dictionary(P="Appendix-", S=Name.a, St=261),
-            'Appendix-ja',
+            'Appendix-aaaaaaaaaaa',
             None,
             None,
         ),
@@ -549,6 +557,16 @@ def test_page_label_dicts(d_factory, result, exc, excmsg):
         assert label_from_label_dict(d) == result
 
 
+def test_page_label_letters_limits():
+    # Letters run from 1 to 5000, as Roman numerals do. Without an upper limit, a
+    # large /St would make a label of any length.
+    assert label_from_label_dict(Dictionary(S=Name.A, St=1)) == 'A'
+    assert label_from_label_dict(Dictionary(S=Name.A, St=5000)) == 193 * 'H'
+    for n in (0, 5001):
+        with pytest.warns(UserWarning, match='cannot be represented'):
+            assert label_from_label_dict(Dictionary(S=Name.A, St=n)) == str(n)
+
+
 def test_page_label_dicts_explicit_mode():
     """A page label reads the same in either conversion mode.
 
@@ -559,7 +577,7 @@ def test_page_label_dicts_explicit_mode():
         assert label_from_label_dict(Dictionary(S=Name.D, P='A-', St=2)) == 'A-2'
         assert label_from_label_dict(Dictionary(S=Name.R, St=42)) == 'XLII'
         assert label_from_label_dict(Dictionary(P='Appendix-', S=Name.a, St=261)) == (
-            'Appendix-ja'
+            'Appendix-aaaaaaaaaaa'
         )
         assert label_from_label_dict(Integer(42)) == '42'
         with pytest.warns(UserWarning, match='cannot be represented'):
@@ -578,6 +596,18 @@ def test_page_labels_explicit_mode():
     )
     with pikepdf.explicit_conversion():
         assert [page.label for page in p.pages] == ['i', '7', '8']
+
+
+def test_page_labels_letters():
+    p = Pdf.new()
+    d = Dictionary(Type=Name.Page, MediaBox=[0, 0, 612, 792], Resources=Dictionary())
+    for _ in range(54):
+        p.pages.append(Page(d))
+    p.Root.PageLabels = p.make_indirect(
+        Dictionary(Nums=Array([0, Dictionary(S=Name.r), 1, Dictionary(S=Name.A)]))
+    )
+    doubled = [2 * letter for letter in ascii_uppercase]
+    assert [page.label for page in p.pages] == ['i', *ascii_uppercase, *doubled, 'AAA']
 
 
 def test_page_labels_unrepresentable_start():

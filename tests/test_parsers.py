@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import shutil
+import warnings
 from subprocess import PIPE, run
 
 import pytest
@@ -291,6 +292,58 @@ def test_end_inline_parse():
     pdf.pages[0].Contents = pdf.make_stream(stream)
     cs = parse_content_stream(pdf.pages[0])
     assert unparse_content_stream(cs).split() == stream.split()
+
+
+@pytest.mark.parametrize(
+    'content, operators, expected',
+    [
+        (b'q BI EI Q', '', [Operator('q'), Operator('Q')]),
+        (b'BI EI', 'BI ID EI', []),
+        (b'BI /W 1 EI', '', []),
+        (b'BI q EI Q', '', [Operator('Q')]),
+    ],
+)
+def test_malformed_inline_image_is_ignored(content, operators, expected):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(content)
+    with pytest.warns(UserWarning, match='Malformed inline image'):
+        cs = parse_content_stream(stream, operators=operators)
+    assert [instruction.operator for instruction in cs] == expected
+
+
+@pytest.mark.parametrize('content', [b'q BI', b'q BI /W 1 Q', b'q BI /W 1 ID abc'])
+def test_unterminated_inline_image_warns(content):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(content)
+    with pytest.warns(UserWarning, match='Unexpected end of stream'):
+        cs = parse_content_stream(stream)
+    assert [instruction.operator for instruction in cs] == [Operator('q')]
+
+
+@pytest.mark.parametrize(
+    'content, message',
+    [
+        (b'q BI /W 1 EI', 'Malformed inline image'),
+        (b'q BI /W 1 Q', 'Unexpected end of stream'),
+        (b'q 1 2', 'Unexpected end of stream'),
+    ],
+)
+def test_page_parse_warns(content, message):
+    pdf = pikepdf.new()
+    page = pdf.add_blank_page(page_size=(100, 100))
+    page.Contents = pdf.make_stream(content)
+    with pytest.warns(UserWarning, match=message):
+        cs = parse_content_stream(page)
+    assert [instruction.operator for instruction in cs] == [Operator('q')]
+
+
+@pytest.mark.parametrize('operators', ['BI', 'q', 'BI ID EI', 'BI EI'])
+def test_well_formed_inline_image_does_not_warn(operators):
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(b'q BI /W 1 /H 1 /CS /G /BPC 8 ID \x00 EI Q')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        parse_content_stream(stream, operators=operators)
 
 
 class TestMalformedContentStreamInstructions:

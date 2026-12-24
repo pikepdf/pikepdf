@@ -1511,6 +1511,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             [](QPDFObjectHandle &h, std::string const &whitelist) {
                 OperandGrouper og(whitelist, h.getKey("/Resources"));
                 h.parsePageContents(&og);
+                if (!og.getWarning().empty())
+                    python_warning(og.getWarning().c_str());
                 return og.getInstructions();
             })
         .def_static("_parse_stream",
@@ -1528,11 +1530,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
                     resources = h.getDict().getKey("/Resources");
                 OperandGrouper og(whitelist, resources);
                 QPDFObjectHandle::parseContentStream(h, &og);
-                // LCOV_EXCL_START - warning path depends on qpdf internals
-                if (!og.getWarning().empty()) {
+                if (!og.getWarning().empty())
                     python_warning(og.getWarning().c_str());
-                }
-                // LCOV_EXCL_STOP
                 return og.getInstructions();
             })
         .def(

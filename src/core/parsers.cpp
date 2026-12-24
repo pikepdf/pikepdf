@@ -165,8 +165,17 @@ void InstructionGrouper::handleObject(QPDFObjectHandle obj)
         if (op == "ID") {
             inline_metadata_ = tokens_;
         } else if (op == "EI") {
-            handle_inline_image(
-                ContentStreamInlineImage(inline_metadata_, tokens_.at(0), resources_));
+            // qpdf delivers every operator of a damaged stream, so EI can
+            // arrive without the inline image token it would normally follow.
+            // Whatever followed BI is dropped, so warn: the PDF/A checker must
+            // not pass a stream when it has not seen all the instructions.
+            if (!tokens_.empty() &&
+                tokens_.front().getTypeCode() == qpdf_object_type_e::ot_inlineimage) {
+                handle_inline_image(ContentStreamInlineImage(
+                    inline_metadata_, tokens_.front(), resources_));
+            } else {
+                warning_ = "Malformed inline image";
+            }
             inline_metadata_ = ObjectList();
             parsing_inline_image_ = false;
         }
@@ -178,7 +187,9 @@ void InstructionGrouper::handleObject(QPDFObjectHandle obj)
 
 void InstructionGrouper::handleEOF()
 {
-    if (!tokens_.empty())
+    // If EI is not accepted, an inline image never appears to end
+    bool unterminated_image = parsing_inline_image_ && accepts("EI");
+    if (!tokens_.empty() || unterminated_image)
         warning_ = "Unexpected end of stream";
 }
 

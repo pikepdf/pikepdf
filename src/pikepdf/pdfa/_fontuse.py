@@ -13,6 +13,7 @@ Showing text in a font it cannot identify makes the scan incomplete.
 
 from __future__ import annotations
 
+import warnings
 from collections import defaultdict
 
 import pikepdf
@@ -40,9 +41,13 @@ class _Scan:
 
     def instructions(self, content: pikepdf.Object, resources: Dictionary) -> None:
         try:
-            instructions = pikepdf.parse_content_stream(content)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                instructions = pikepdf.parse_content_stream(content)
         except (pikepdf.PdfError, TypeError, ValueError) as e:
             raise _Incomplete from e
+        if caught:
+            raise _Incomplete  # the parser dropped part of the content
         fonts = _category(resources, '/Font')
         font: Dictionary | None = None
         stack: list[Dictionary | None] = []

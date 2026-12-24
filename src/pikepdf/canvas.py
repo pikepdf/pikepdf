@@ -930,10 +930,12 @@ class _CanvasAccessor:
             q cm ... Q
         """
         self.push()
-        if cm is not None:
-            self.cm(cm)
-        yield self
-        self.pop()
+        try:
+            if cm is not None:
+                self.cm(cm)
+            yield self
+        finally:
+            self.pop()
 
     def cm(self, matrix: Matrix) -> Self:
         """Concatenate a new transformation matrix to the current matrix."""

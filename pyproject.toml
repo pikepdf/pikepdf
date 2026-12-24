@@ -18,7 +18,7 @@ sdist.exclude = ["qpdf"]
 
 [project]
 name = "pikepdf"
-version = "10.18.6"
+version = "10.19.0"
 description = "Read, write, repair, and transform PDFs in Python, powered by qpdf"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -78,7 +78,7 @@ build-frontend = "build"
 
 [tool.cibuildwheel.environment]
 QPDF_MIN_VERSION = "12.4.2"
-QPDF_VERSION = "12.4.2"
+QPDF_VERSION = "12.4.4"
 QPDF_PATTERN = "https://github.com/qpdf/qpdf/releases/download/vVERSION/qpdf-VERSION.tar.gz"
 
 [tool.cibuildwheel.linux]

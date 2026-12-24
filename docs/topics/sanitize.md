@@ -22,6 +22,10 @@ leaves the standard page content, page geometry, and document metadata untouched
 Where a helper works on pages, it includes hidden template pages, which are not in
 {attr}`pikepdf.Pdf.pages`.
 
+The helpers act on the places where the PDF specification defines the content
+they remove. They do not scan a file for data that looks suspicious; see
+{ref}`sanitize-limits`.
+
 ## Removing JavaScript
 
 PDFs can carry JavaScript that runs when the document is opened, when a page is
@@ -49,6 +53,10 @@ entry:
 Scripts in 3D and rich media content are not actions; use
 {func}`pikepdf.sanitize.remove_multimedia` to detach that content. Scripts inside
 an XFA form are not removed (see "What not to strip blindly" below).
+
+`remove_javascript` neutralizes the places where a standard PDF viewer looks for
+JavaScript actions to execute. It is not a promise that no JavaScript source text
+remains anywhere in the file; see {ref}`sanitize-limits`.
 
 This may break form validation. Because many PDF viewers don't implement JavaScript, even PDFs that use it are typically designed to function and display correctly without it. JavaScript can alter the appearance of a PDF.
 
@@ -167,9 +175,11 @@ the visible document and leak content you intended to edit or redact. Removing i
 does not change how the document renders, but applications that wrote it lose
 their private editing state.
 
-{func}`pikepdf.sanitize.remove_private_app_data` removes every `/PieceInfo`
-dictionary, at both the document and page level. It is a broader version of
-`remove_search_index` (which removes only the catalog's `/SearchIndex` entry):
+{func}`pikepdf.sanitize.remove_private_app_data` removes the `/PieceInfo`
+dictionaries of the document, its pages and its form XObjects, including nested
+forms and annotation appearance streams. It is a broader version of
+`remove_search_index` (which removes only the catalog's `/SearchIndex` entry). It
+does not remove private data stored anywhere else; see {ref}`sanitize-limits`:
 
 ```{eval-rst}
 .. doctest::
@@ -291,6 +301,34 @@ pikepdf as the document's producer/most-recent editor. This is a courtesy to oth
 PDF developers that helps with tracking down bugs. Pass
 `set_pikepdf_as_editor=False` to {meth}`pikepdf.Pdf.open_metadata` to suppress it.
 See {ref}`metadata` for the full metadata API.
+
+(sanitize-limits)=
+
+## What these helpers do not remove
+
+The helpers neutralize content where the PDF specification says a viewer will
+find it. A viewer that follows the specification has no reason to execute data
+stored anywhere else, so the helpers leave such data alone:
+
+- **Data that merely resembles code.** pikepdf does not search strings or streams
+  for JavaScript or for executable code in any other format. A stream that
+  happens to contain JavaScript source, but that no action refers to, is inert
+  data.
+- **Attached scripts.** A `.js` file attached to a PDF is an attachment, not a
+  JavaScript action, so {func}`pikepdf.sanitize.remove_javascript` keeps it. Use
+  {func}`pikepdf.sanitize.remove_attachments` to remove it.
+- **Third-party extensions to PDF.** Software can store information under keys
+  that the PDF specification does not define. pikepdf does not look for or remove
+  it. The only private application data it removes is what
+  {func}`pikepdf.sanitize.remove_private_app_data` lists, currently `/PieceInfo`.
+
+When a helper removes a reference to a stream, such as the script of a JavaScript
+action, {meth}`pikepdf.Pdf.save` drops the stream too, provided nothing else in
+the document refers to it. This does not apply if you write the file with a
+{class}`pikepdf.Job` that sets qpdf's `--preserve-unreferenced` option.
+
+If you need a file that holds nothing but the visible content of its pages, see
+"Flattening dynamic content with OCR" above.
 
 ## The limits of programmatic redaction
 
