@@ -846,6 +846,28 @@ def test_outlineitem_str(outlines_doc):
         assert str(outline) != ''
 
 
+@pytest.mark.parametrize(
+    'destination',
+    [Array(), Array([None, Name.Fit]), Array([1, Name.Fit])],
+    ids=['empty', 'null-page', 'page-number'],
+)
+def test_outlineitem_str_without_page(destination):
+    assert str(OutlineItem('A', destination)) == '[ ] A -> <Page not found>'
+
+
+def test_outlineitem_str_deleted_page():
+    with Pdf.new() as pdf:
+        pdf.add_blank_page()
+        pdf.add_blank_page()
+        item = OutlineItem('A', make_page_destination(pdf, 1))
+        del pdf.pages[1]
+        assert str(item) == '[ ] A -> <Page not found>'
+
+
+def test_outlineitem_str_python_str_destination():
+    assert '.Root.Names' in str(OutlineItem('A', 'chapter1'))
+
+
 def test_outline_repr(outlines_doc):
     with outlines_doc.open_outline() as outline:
         assert repr(outline).startswith('<pikepdf.Outline:')

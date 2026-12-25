@@ -375,10 +375,15 @@ class OutlineItem:
             if isinstance(self.destination, Array):
                 # 12.3.2.2 Explicit destination
                 # [raw_page, /PageLocation.SomeThing, integer parameters for viewport]
-                raw_page = self.destination[0]
-                page = Page(raw_page)
-                dest = page.label
-            elif isinstance(self.destination, String):
+                try:
+                    raw_page = self.destination[0]
+                    page = Page(raw_page)
+                    dest = page.label
+                except (IndexError, TypeError, ValueError):
+                    # Empty array, or not a page of this document, e.g. because
+                    # the page was deleted
+                    dest = '<Page not found>'
+            elif isinstance(self.destination, String | str):
                 # 12.3.2.2 Named destination, byte string reference to Names
                 dest = (
                     f"<Named Destination in document .Root.Names dictionary: "

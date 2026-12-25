@@ -82,6 +82,9 @@ the architecture notes on thread safety.
   (RFC 3987), so `https://example.com/ñ` is stored as
   `https://example.com/%C3%B1`. An existing `/URI` that holds UTF-8 bytes is
   now read correctly.
+- Fixed `str()` of an {class}`pikepdf.OutlineItem` raising an exception when its
+  destination does not lead to a page of the document, such as a bookmark to a
+  deleted page, and when its destination was given as a Python `str`.
 
 ## v10.19.0
 
