@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from io import BytesIO
+
 import pytest
 
 import pikepdf
@@ -155,6 +157,89 @@ def test_uri_action_fields():
     assert str(obj.URI) == 'https://example.org'
     action.is_map = True
     assert obj.IsMap is True
+
+
+@pytest.mark.parametrize(
+    ('assigned', 'stored'),
+    [
+        pytest.param(
+            'https://example.com/a b?q=%C3%B1#[x]%',
+            b'https://example.com/a b?q=%C3%B1#[x]%',
+            id='ascii-unchanged',
+        ),
+        pytest.param(
+            'https://example.com/Ñandú?x=%20#ñ',
+            b'https://example.com/%C3%91and%C3%BA?x=%20#%C3%B1',
+            id='latin',
+        ),
+        pytest.param(
+            'https://bücher.example/',
+            b'https://b%C3%BCcher.example/',
+            id='host',
+        ),
+        pytest.param(
+            'https://example.com/漢😀',
+            b'https://example.com/%E6%BC%A2%F0%9F%98%80',
+            id='cjk-and-astral',
+        ),
+        pytest.param(
+            'https://example.com/של',
+            b'https://example.com/%D7%A9%D7%9C',
+            id='right-to-left',
+        ),
+        pytest.param(
+            'https://example.com/e\u0301',
+            b'https://example.com/e%CC%81',
+            id='combining-not-normalized',
+        ),
+        pytest.param(
+            b'https://example.com/\xc3\x91',
+            b'https://example.com/\xc3\x91',
+            id='bytes-unchanged',
+        ),
+    ],
+)
+def test_uri_action_stored_bytes(assigned, stored):
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        action = URIAction(Dictionary(S=Name.URI))
+        action.uri = assigned
+        page.Annots = Array(
+            [Dictionary(Subtype=Name.Link, Rect=[0, 0, 9, 9], A=action.obj)]
+        )
+        bio = BytesIO()
+        pdf.save(bio)
+
+    with Pdf.open(bio) as reopened:
+        action = URIAction(reopened.pages[0].Annots[0].A)
+        assert bytes(action.obj.URI) == stored
+        if isinstance(assigned, str):
+            action.uri = action.uri
+            assert bytes(action.obj.URI) == stored
+
+
+@pytest.mark.parametrize(
+    'conversion', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+)
+def test_uri_action_reads_stored_bytes(conversion):
+    with conversion():
+        for raw in (
+            b'https://example.com/\xc3\x91',  # UTF-8, not allowed but found
+            b'\xef\xbb\xbfhttps://example.com/\xc3\x91',  # UTF-8 with BOM
+            b'https://example.com/\xd1',  # PDFDocEncoding
+        ):
+            action = URIAction(Dictionary(S=Name.URI, URI=String(raw)))
+            assert action.uri == 'https://example.com/Ñ'
+            action.uri = action.uri
+            assert bytes(action.obj.URI) == b'https://example.com/%C3%91'
+        assert URIAction(Dictionary(S=Name.URI, URI=5)).uri == '5'
+
+
+@pytest.mark.parametrize('value', ['https://example.com/ñ\udcff', 5])
+def test_uri_action_rejects_what_string_rejects(value):
+    action = URIAction(Dictionary(S=Name.URI))
+    with pytest.raises(TypeError):
+        action.uri = value
 
 
 def test_named_action_field():

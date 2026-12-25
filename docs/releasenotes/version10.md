@@ -28,6 +28,11 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Fixed {attr}`pikepdf.models.actions.URIAction.uri` storing non-ASCII
+  characters in `/URI`, which must be 7-bit ASCII (ISO 32000-1, 12.6.4.7).
+  They are now percent-encoded as UTF-8 (RFC 3987), so
+  `https://example.com/ñ` is stored as `https://example.com/%C3%B1`. An
+  existing `/URI` that holds UTF-8 bytes is now read correctly.
 
 ## v10.19.0
 
