@@ -16,8 +16,18 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
-## Unreleased
+## v10.19.1
 
+- Fixed {attr}`pikepdf.Page.label` for page numbers above 27 written in letters
+  (`/S /A` or `/S /a`). pikepdf counted AA, AB, AC, like the columns of a
+  spreadsheet, but the PDF specification (ISO 32000-2, Table 161) repeats one
+  letter: A to Z, then AA, BB, CC to ZZ, then AAA. Labels now match the ones PDF
+  viewers show. A number above 5000 is written in decimal digits with a warning,
+  as it already was for Roman numerals.
+- Fixed {class}`pikepdf.form.CheckboxField` for a checkbox whose widgets are
+  its `/Kids`, such as a box that appears on several pages. Setting `checked`
+  raised `AttributeError`, and so did `states` and `on_value`. All widgets are
+  now updated.
 - Release builds now check qpdf source tarballs and Windows zips against
   pinned SHA-256 hashes before extracting them.
 
