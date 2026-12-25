@@ -28,6 +28,12 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` for a font whose `/Differences`
+  name the Symbol glyphs `/phi`, `/phi1`, `/product` or `/summation`. `/phi` and
+  `/phi1` were swapped, so φ was written with the code of ϕ. `/product` and
+  `/summation` were read as the letters Π and Σ, so Σ could be written with the
+  code of ∑, and ∏ and ∑ were dropped with a warning. All four now follow the
+  Adobe Glyph List.
 
 ## v10.19.0
 
