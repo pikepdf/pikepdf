@@ -185,6 +185,23 @@ def test_javascript_action_field():
     assert str(obj.JS) == 'app.alert(2)'
 
 
+@pytest.mark.parametrize(
+    'data',
+    [
+        b"app.alert('caf\xe9')",  # PDFDocEncoding
+        b'\xfe\xff' + "app.alert('café')".encode('utf-16-be'),
+        b'\xef\xbb\xbf' + "app.alert('café')".encode(),
+    ],
+    ids=['pdfdoc', 'utf16', 'utf8'],
+)
+def test_javascript_action_text_stream(data):
+    with pikepdf.new() as pdf:
+        obj = Dictionary(S=Name.JavaScript, JS=pdf.make_stream(data))
+        action = Action.from_dictionary(obj)
+        assert isinstance(action, JavaScriptAction)
+        assert action.javascript == "app.alert('café')"
+
+
 def test_action_next_chain_single_dict():
     inner = Dictionary(S=Name.URI, URI=String('https://example.com'))
     obj = Dictionary(S=Name.GoTo, Next=inner)
