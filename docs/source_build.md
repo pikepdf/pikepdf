@@ -20,6 +20,12 @@ pikepdf requires:
 - libqpdf {{ qpdf_min_version }} or higher from the
   [qpdf](https://qpdf.org) project.
 
+Optional, but recommended:
+
+- [Rust](https://rustup.rs) 1.92 or higher, including `cargo`, for the built-in
+  JBIG2 decoder. Without it, pikepdf needs the external program jbig2dec to
+  decode JBIG2 images. See {ref}`source-build-rust`.
+
 pikepdf uses [uv](https://docs.astral.sh/uv/) as its package manager. The
 commands below use `uv`; install it first if you haven't already. (Plain `pip`
 also works, but a recent version is required — see the note in
@@ -44,6 +50,119 @@ not pick the correct compiler so one may need to set environment variables
 `import pikepdf._core` will throw an `ImportError` about a missing
 symbol.
 :::
+
+(source-build-rust)=
+
+## Rust and the JBIG2 decoder
+
+pikepdf can decode JBIG2 images, which are common in scanned documents, in two
+ways:
+
+- The **built-in decoder**, based on
+  [hayro-jbig2](https://github.com/LaurenzV/hayro), is written in Rust and
+  linked into pikepdf. It is recommended, and the binary wheels include it. It
+  needs Rust 1.92 or higher to build, and nothing extra at run time.
+- The **legacy decoder** runs the external program
+  [jbig2dec](https://github.com/ArtifexSoftware/jbig2dec), version 0.15 or
+  higher, which must be installed separately. It needs nothing extra to build.
+
+Everything else in pikepdf works the same without either one.
+
+By default, the build includes the built-in decoder if it can. If it finds no
+Rust, or one that is too old, or cannot download the Rust packages it needs from
+[crates.io](https://crates.io), it prints a CMake warning and leaves the decoder
+out. `pip` and `uv` normally hide that warning. To find out whether an installed
+pikepdf has the built-in decoder:
+
+```bash
+python -c "from pikepdf.jbig2 import BuiltinJBIG2Decoder as D; print(D().available())"
+```
+
+To get an error instead of a pikepdf without the decoder, set the CMake option
+`PIKEPDF_RUST` to `ON`:
+
+```bash
+uv pip install -C cmake.define.PIKEPDF_RUST=ON .
+```
+
+(source-build-jbig2-distributions)=
+
+### For distribution maintainers
+
+We suggest setting `PIKEPDF_RUST` explicitly, so that what the package contains
+does not depend on what the build machine has installed.
+
+| `PIKEPDF_RUST` | Result |
+| --- | --- |
+| `AUTO` (default) | Includes the built-in decoder if possible, and otherwise warns and leaves it out. Always leaves it out on Android, where it has not been tested. |
+| `ON` | Includes the built-in decoder, or fails the build. |
+| `OFF` | Leaves the built-in decoder out. Does not look for Rust or use the network. |
+
+Any build frontend can set it with `-C cmake.define.PIKEPDF_RUST=ON`, as above.
+The environment variable `SKBUILD_CMAKE_DEFINE=PIKEPDF_RUST=ON` does the same;
+separate several definitions with semicolons.
+
+**To ship the built-in decoder**, set `PIKEPDF_RUST=ON` and add Rust 1.92 or
+higher and cargo to the build dependencies. The package no longer needs to
+depend on jbig2dec. The Rust code is linked statically, so the package contains
+hayro-jbig2, hayro-ccitt and parts of the Rust standard library; their licenses
+are in `third-party-licenses/hayro.txt` and `third-party-licenses/rust-std.txt`.
+
+**To keep using jbig2dec**, set `PIKEPDF_RUST=OFF` and have the package depend
+on or recommend jbig2dec 0.15 or higher, as before. Tests that need a decoder
+that is not present are skipped.
+
+The choice is made when pikepdf is built. A pikepdf that has the built-in
+decoder does not try jbig2dec when an image fails to decode, but an application
+can still select jbig2dec:
+
+```python
+import pikepdf.jbig2
+
+pikepdf.jbig2.set_decoder(pikepdf.jbig2.JBIG2Decoder())
+```
+
+#### Building without network access
+
+The build runs `cargo fetch --locked` and `cargo build --locked` in `src/rust`.
+The exact versions of the Rust packages are in `src/rust/Cargo.lock`, and are
+not flexible, because hayro-jbig2 changes its API in minor releases. There are
+two ways to provide the packages in advance:
+
+- Vendor them. In `src/rust`, run:
+
+  ```bash
+  mkdir -p .cargo
+  cargo vendor --locked vendor > .cargo/config.toml
+  ```
+
+  Then ship the `vendor` and `.cargo` directories with the source. The
+  configuration can instead go in `$CARGO_HOME/config.toml`, in which case it
+  must give the absolute path of `vendor`.
+
+- Run `cargo fetch --locked` in `src/rust` while there is network access, and
+  build with the same `CARGO_HOME`.
+
+#### Selecting the Rust toolchain
+
+The build looks for `cargo` and `rustc` in `$CARGO_HOME/bin`, `~/.cargo/bin` and
+`PATH`. These settings change what it uses:
+
+| Setting | Kind | Purpose |
+| --- | --- | --- |
+| `CARGO_EXECUTABLE`, `RUSTC_EXECUTABLE` | CMake variables | Full paths of `cargo` and `rustc`, for a toolchain in another location or with a versioned name. Set both. Use these rather than the environment variable `RUSTC`, which does not select the compiler for the build. |
+| `CARGO_HOME` | Environment | Where cargo keeps its configuration and downloaded packages. |
+| `CARGO_BUILD_TARGET` | Environment | The Rust target triple, when cross-compiling. |
+| `RUSTFLAGS` | Environment | Extra flags for `rustc`, such as a distribution's hardening flags. For musl targets the build adds `-C target-feature=-crt-static`. |
+
+For example, to use a versioned toolchain:
+
+```bash
+python -m build --wheel \
+    -C cmake.define.PIKEPDF_RUST=ON \
+    -C cmake.define.CARGO_EXECUTABLE=/usr/bin/cargo-1.92 \
+    -C cmake.define.RUSTC_EXECUTABLE=/usr/bin/rustc-1.92
+```
 
 ## {fa}`linux` {fa}`apple` GCC or Clang, linking to system libraries
 

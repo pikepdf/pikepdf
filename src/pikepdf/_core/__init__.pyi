@@ -64,6 +64,10 @@ from pikepdf._core._exceptions import (
     QpdfRuntimeError,
     ReferenceCycleError,
 )
+from pikepdf._core._jbig2 import (
+    _jbig2_builtin_available,
+    _jbig2_builtin_decode,
+)
 from pikepdf._core._job import (
     Job,
 )
@@ -203,6 +207,8 @@ __all__ = [
     '_get_effective_explicit_mode_for',
     '_get_explicit_conversion_mode',
     '_get_qpdf_global',
+    '_jbig2_builtin_available',
+    '_jbig2_builtin_decode',
     '_NameObjectMeta',
     '_action_chain',
     '_ContentScopeKind',

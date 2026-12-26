@@ -75,6 +75,9 @@ skip = [
 # x86_64 wheel builds. The isolated build deps are tiny (nanobind +
 # scikit-build-core), so the speed cost is negligible.
 build-frontend = "build"
+# Wheels must include the built-in JBIG2 decoder. Without this, a build that
+# cannot find a suitable Rust would quietly leave it out.
+config-settings = { "cmake.define.PIKEPDF_RUST" = "ON" }
 
 [tool.cibuildwheel.environment]
 QPDF_MIN_VERSION = "12.4.2"
@@ -91,6 +94,7 @@ before-all = [
     zlib-devel \
   """,
   "sh -c 'yum install -y libxmp || true'",
+  "bash build-scripts/posix-install-rust.bash",
   "bash build-scripts/posix-build-wheel-deps.bash",
 ]
 # QPDF_CACHE_DIR lets before-all reuse a qpdf build cached by build.yml; the
@@ -108,6 +112,7 @@ select = "*-musllinux*"
 before-all = [
   """apk add \
     cmake \
+    curl \
     exempi-dev \
     jpeg-dev \
     make \
@@ -121,6 +126,7 @@ before-all = [
     wget \
     zlib-dev \
   """,
+  "bash build-scripts/posix-install-rust.bash",
   "bash build-scripts/posix-build-wheel-deps.bash",
 ]
 

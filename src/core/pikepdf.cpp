@@ -332,6 +332,7 @@ NB_MODULE(_core, m)
     init_acroform(m);
     init_annotation(m);
     init_embeddedfiles(m);
+    init_jbig2(m);
     init_namepath(m);
     init_nametree(m);
     init_numbertree(m);
