@@ -266,6 +266,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
 path = [
+    "build-scripts/qpdf.sha256",
     "src/pikepdf/pdfa/data/README.md",
     "src/pikepdf/pdfa/data/dispositions.json",
     "src/pikepdf/pdfa/data/xmp_properties.json",
