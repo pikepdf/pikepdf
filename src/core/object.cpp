@@ -157,13 +157,31 @@ bool array_has_item(QPDFObjectHandle haystack, QPDFObjectHandle needle)
     return false;
 }
 
+// The value of a key of h, which is a Dictionary or Stream, if it has one.
+static std::optional<QPDFObjectHandle> find_key_in_keyed(
+    QPDFObjectHandle &h, std::string const &key)
+{
+    QPDFObjectHandle dict = h.isStream() ? h.getDict() : h;
+    if (!dict_has_key(h, dict, key))
+        return std::nullopt;
+    return adopt_key_on_read(h, dict, key, dict.getKey(key));
+}
+
+std::optional<QPDFObjectHandle> find_key_locked(
+    QPDFObjectHandle &h, std::string const &key)
+{
+    if (!h.isDictionary() && !h.isStream())
+        return std::nullopt;
+    return find_key_in_keyed(h, key);
+}
+
 QPDFObjectHandle object_get_key_locked(QPDFObjectHandle &h, std::string const &key)
 {
     ensure_keyed(h, "get", key);
-    QPDFObjectHandle dict = h.isStream() ? h.getDict() : h;
-    if (!dict_has_key(h, dict, key))
+    auto value = find_key_in_keyed(h, key);
+    if (!value)
         throw py::key_error(key.c_str());
-    return adopt_key_on_read(h, dict, key, dict.getKey(key));
+    return *value;
 }
 
 QPDFObjectHandle object_get_key(QPDFObjectHandle h, std::string const &key)
@@ -231,49 +249,87 @@ void object_del_key(QPDFObjectHandle h, std::string const &key)
     object_del_key_locked(h, key);
 }
 
-// Traverse a NamePath, returning the final object or throwing with context
-QPDFObjectHandle traverse_namepath(
-    QPDFObjectHandle h, NamePath const &path, bool for_set)
+namespace {
+// Where walk_namepath() stopped short: the component of the path that it could
+// not follow, and the object that it could not follow it from.
+struct NamePathStop {
+    size_t position = 0;
+    QPDFObjectHandle at;
+};
+} // namespace
+
+// Follow the first `end` components of a path. If one of them leads nowhere,
+// say which in `stop` and return nothing.
+static std::optional<QPDFObjectHandle> walk_namepath(
+    QPDFObjectHandle const &h, NamePath const &path, size_t end, NamePathStop &stop)
 {
     auto const &components = path.components();
-    size_t end = for_set ? components.size() - 1 : components.size();
-
     QPDFObjectHandle current = h;
     for (size_t i = 0; i < end; ++i) {
+        stop = {i, current};
         if (std::holds_alternative<std::string>(components[i])) {
             auto const &key = std::get<std::string>(components[i]);
-            if (!current.isDictionary() && !current.isStream()) {
-                throw py::type_error(
-                    ("Expected Dictionary or Stream at " + path.format_path(i) +
-                        ", got " + current.getTypeName())
-                        .c_str());
-            }
+            if (!current.isDictionary() && !current.isStream())
+                return std::nullopt;
             QPDFObjectHandle dict = current.isStream() ? current.getDict() : current;
-            if (!dict.hasKey(key)) {
-                throw py::key_error(
-                    ("Key " + key + " not found; traversed " + path.format_path(i))
-                        .c_str());
-            }
+            if (!dict.hasKey(key))
+                return std::nullopt;
             current = adopt_key_on_read(current, dict, key, dict.getKey(key));
         } else {
             int index = std::get<int>(components[i]);
-            if (!current.isArray()) {
-                throw py::type_error(("Expected Array at " + path.format_path(i) +
-                                      ", got " + current.getTypeName())
-                        .c_str());
-            }
+            if (!current.isArray())
+                return std::nullopt;
             int size = current.getArrayNItems();
             if (index < 0)
                 index += size;
-            if (index < 0 || index >= size) {
-                throw py::index_error(("Index " + std::to_string(index) +
-                                       " out of range at " + path.format_path(i))
-                        .c_str());
-            }
+            if (index < 0 || index >= size)
+                return std::nullopt;
             current = adopt_item_on_read(current, index, current.getArrayItem(index));
         }
     }
     return current;
+}
+
+// Raise the Python exception that explains why walk_namepath() stopped.
+[[noreturn]] static void throw_namepath_error(NamePath const &path, NamePathStop &stop)
+{
+    auto const &component = path.components()[stop.position];
+    auto where = path.format_path(stop.position);
+    if (std::holds_alternative<std::string>(component)) {
+        if (!stop.at.isDictionary() && !stop.at.isStream())
+            throw py::type_error(("Expected Dictionary or Stream at " + where +
+                                  ", got " + stop.at.getTypeName())
+                    .c_str());
+        throw py::key_error(("Key " + std::get<std::string>(component) +
+                             " not found; traversed " + where)
+                .c_str());
+    }
+    if (!stop.at.isArray())
+        throw py::type_error(
+            ("Expected Array at " + where + ", got " + stop.at.getTypeName()).c_str());
+    int index = std::get<int>(component);
+    if (index < 0)
+        index += stop.at.getArrayNItems();
+    throw py::index_error(
+        ("Index " + std::to_string(index) + " out of range at " + where).c_str());
+}
+
+std::optional<QPDFObjectHandle> find_namepath(
+    QPDFObjectHandle const &h, NamePath const &path)
+{
+    NamePathStop stop;
+    return walk_namepath(h, path, path.size(), stop);
+}
+
+// Traverse a NamePath, returning the final object or throwing with context
+QPDFObjectHandle traverse_namepath(
+    QPDFObjectHandle h, NamePath const &path, bool for_set)
+{
+    NamePathStop stop;
+    auto value = walk_namepath(h, path, for_set ? path.size() - 1 : path.size(), stop);
+    if (!value)
+        throw_namepath_error(path, stop);
+    return *value;
 }
 
 QPDFObjectHandle copy_object(QPDFObjectHandle &h)

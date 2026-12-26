@@ -28,6 +28,9 @@ the architecture notes on thread safety.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
+- {meth}`pikepdf.Object.get`, `Object.get_raw` and the typed getters such as
+  `Object.get_int` are now several times faster when the key or path does not
+  exist, and so is testing whether an object contains a {class}`pikepdf.NamePath`.
 
 ## v10.19.1
 

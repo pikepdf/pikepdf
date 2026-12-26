@@ -121,6 +121,10 @@ bool object_has_key(QPDFObjectHandle h, std::string const &key);
 bool array_has_item(QPDFObjectHandle haystack, QPDFObjectHandle needle);
 QPDFObjectHandle object_get_key(QPDFObjectHandle h, std::string const &key);
 QPDFObjectHandle object_get_key_locked(QPDFObjectHandle &h, std::string const &key);
+// The value of a key, or nothing if h has no such key or cannot have keys.
+// Unlike object_get_key_locked(), a miss does not cost a C++ exception.
+std::optional<QPDFObjectHandle> find_key_locked(
+    QPDFObjectHandle &h, std::string const &key);
 QPDF *live_owner(QPDFObjectHandle &h);
 QPDFObjectHandle adopt_into(QPDF *owner, QPDFObjectHandle value);
 void adopt_children_into(QPDF *owner, QPDFObjectHandle container);
@@ -143,6 +147,10 @@ void object_set_key_locked(
     QPDFObjectHandle &h, std::string const &key, QPDFObjectHandle const &value);
 void object_del_key(QPDFObjectHandle h, std::string const &key);
 void object_del_key_locked(QPDFObjectHandle &h, std::string const &key);
+// The object a path leads to, or nothing if it leads nowhere. An empty path
+// leads to h. Unlike traverse_namepath(), a miss does not cost a C++ exception.
+std::optional<QPDFObjectHandle> find_namepath(
+    QPDFObjectHandle const &h, NamePath const &path);
 QPDFObjectHandle traverse_namepath(
     QPDFObjectHandle h, NamePath const &path, bool for_set = false);
 QPDFObjectHandle copy_object(QPDFObjectHandle &h);

@@ -289,30 +289,6 @@ static py::object cast_raw(QPDFObjectHandle const &h)
     return py::steal(result);
 }
 
-// Look up a key or NamePath, returning nullopt wherever get_raw() returns its
-// default: the key or path is absent, or the receiver cannot be indexed that way.
-static std::optional<QPDFObjectHandle> lookup_key(
-    QPDFObjectHandle &h, std::string const &key)
-{
-    try {
-        return object_get_key_locked(h, key);
-    } catch (const py::builtin_exception &) {
-        return std::nullopt;
-    }
-}
-
-static std::optional<QPDFObjectHandle> lookup_path(
-    QPDFObjectHandle &h, NamePath const &path)
-{
-    if (path.empty())
-        return h;
-    try {
-        return traverse_namepath(h, path);
-    } catch (const py::builtin_exception &) {
-        return std::nullopt;
-    }
-}
-
 using CoercingConversion = py::object (*)(QPDFObjectHandle &, py::handle, bool);
 using Conversion = py::object (*)(QPDFObjectHandle &, py::handle);
 
@@ -327,7 +303,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
                         std::string const &key,
                         OpaqueObject const &default_,
                         bool coerce) -> py::object {
-                auto value = lookup_key(h, key);
+                auto value = find_key_locked(h, key);
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -342,7 +318,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
                         QPDFObjectHandle &key,
                         OpaqueObject const &default_,
                         bool coerce) -> py::object {
-                auto value = lookup_key(h, key.getName());
+                auto value = find_key_locked(h, key.getName());
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -358,7 +334,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
                 NamePath const &key,
                 OpaqueObject const &default_,
                 bool coerce) -> py::object {
-                auto value = lookup_path(h, key);
+                auto value = find_namepath(h, key);
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -379,7 +355,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
             shallow([](QPDFObjectHandle &h,
                         std::string const &key,
                         OpaqueObject const &default_) -> py::object {
-                auto value = lookup_key(h, key);
+                auto value = find_key_locked(h, key);
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -391,7 +367,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
             shallow([](QPDFObjectHandle &h,
                         QPDFObjectHandle &key,
                         OpaqueObject const &default_) -> py::object {
-                auto value = lookup_key(h, key.getName());
+                auto value = find_key_locked(h, key.getName());
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -404,7 +380,7 @@ static void def_typed_getter(locked_class_<QPDFObjectHandle> &object, char const
             [](QPDFObjectHandle &h,
                 NamePath const &key,
                 OpaqueObject const &default_) -> py::object {
-                auto value = lookup_path(h, key);
+                auto value = find_namepath(h, key);
                 if (!value)
                     return default_.object();
                 ChildLockGuard value_lock(h, *value);
@@ -908,13 +884,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             shallow([](QPDFObjectHandle &h,
                         std::string const &key,
                         OpaqueObject const &default_) {
-                QPDFObjectHandle value;
-                try {
-                    value = object_get_key_locked(h, key);
-                } catch (const py::builtin_exception &) {
-                    return default_.object();
-                }
-                return py::cast(value);
+                auto value = find_key_locked(h, key);
+                return value ? py::cast(*value) : default_.object();
             }),
             py::arg("key"),
             py::arg("default") = py::none())
@@ -922,13 +893,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             shallow([](QPDFObjectHandle &h,
                         QPDFObjectHandle &name,
                         OpaqueObject const &default_) {
-                QPDFObjectHandle value;
-                try {
-                    value = object_get_key_locked(h, name.getName());
-                } catch (const py::builtin_exception &) {
-                    return default_.object();
-                }
-                return py::cast(value);
+                auto value = find_key_locked(h, name.getName());
+                return value ? py::cast(*value) : default_.object();
             }),
             py::arg("key"),
             py::arg("default") = py::none())
@@ -937,14 +903,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             [](QPDFObjectHandle &h,
                 NamePath const &path,
                 OpaqueObject const &default_) {
-                if (path.empty()) {
-                    return py::cast(h);
-                }
-                try {
-                    return py::cast(traverse_namepath(h, path));
-                } catch (const py::builtin_exception &) {
-                    return default_.object();
-                }
+                auto value = find_namepath(h, path);
+                return value ? py::cast(*value) : default_.object();
             },
             py::arg("path"),
             py::arg("default") = py::none())
@@ -952,7 +912,7 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             shallow([](QPDFObjectHandle &h,
                         std::string const &key,
                         OpaqueObject const &default_) {
-                auto value = lookup_key(h, key);
+                auto value = find_key_locked(h, key);
                 return value ? cast_raw(*value) : default_.object();
             }),
             py::arg("key"),
@@ -961,7 +921,7 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             shallow([](QPDFObjectHandle &h,
                         QPDFObjectHandle &name,
                         OpaqueObject const &default_) {
-                auto value = lookup_key(h, name.getName());
+                auto value = find_key_locked(h, name.getName());
                 return value ? cast_raw(*value) : default_.object();
             }),
             py::arg("key"),
@@ -971,7 +931,7 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
             [](QPDFObjectHandle &h,
                 NamePath const &path,
                 OpaqueObject const &default_) {
-                auto value = lookup_path(h, path);
+                auto value = find_namepath(h, path);
                 return value ? cast_raw(*value) : default_.object();
             },
             py::arg("path"),
@@ -987,19 +947,8 @@ void init_object_methods(locked_class_<QPDFObjectHandle> &object)
         }))
         .def("__contains__",
             [](QPDFObjectHandle &h, NamePath const &path) {
-                if (path.empty())
-                    return true; // The object always contains itself
-                try {
-                    traverse_namepath(h, path);
-                    return true;
-                } catch (py::builtin_exception &e) {
-                    auto type = e.type();
-                    if (type == py::exception_type::key_error ||
-                        type == py::exception_type::index_error ||
-                        type == py::exception_type::type_error)
-                        return false;
-                    throw; // LCOV_EXCL_LINE
-                }
+                // The empty path leads to the object, which contains itself
+                return find_namepath(h, path).has_value();
             })
         .def("__contains__",
             [](QPDFObjectHandle &h, QPDFObjectHandle &key) {
