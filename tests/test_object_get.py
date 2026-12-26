@@ -127,3 +127,68 @@ def test_subscript_still_explains(holder, path, error, message):
     with pytest.raises(error) as excinfo:
         holder[path]
     assert message in str(excinfo.value)
+
+
+@pytest.fixture(params=['in a Pdf', 'no owner'])
+def page(request, pdf):
+    if request.param == 'in a Pdf':
+        page = pdf.add_blank_page()
+    else:
+        page = pikepdf.Page(Dictionary(Type=Name.Page))
+    page.A = 1
+    page.Items = Array([1, 2])
+    return page
+
+
+@pytest.mark.usefixtures('mode')
+class TestPageGet:
+    @pytest.mark.parametrize('key', ['/A', b'/A', Name.A, NamePath.A], ids=repr)
+    def test_hit(self, page, key):
+        assert page.get(key) == 1
+        assert page.get(key, 'default') == 1
+
+    @pytest.mark.parametrize(
+        'key',
+        ['/Missing', b'/Missing', Name.Missing, 'A', '', NamePath.Missing],
+        ids=repr,
+    )
+    def test_miss(self, page, key):
+        sentinel = object()
+        assert page.get(key) is None
+        assert page.get(key, sentinel) is sentinel
+        assert page.get(key, default=sentinel) is sentinel
+
+    # Unlike Object.get(), Page.get() returns the default only for a missing key
+    @pytest.mark.parametrize(
+        'key, error',
+        [
+            (0, TypeError),
+            (None, TypeError),
+            (NamePath.A.B, TypeError),
+            (NamePath.Items[2], IndexError),
+        ],
+        ids=repr,
+    )
+    def test_wrong_kind_of_key(self, page, key, error):
+        with pytest.raises(error):
+            page.get(key, 'default')
+
+    @pytest.mark.parametrize('key', ['/A', Name.A], ids=repr)
+    def test_page_is_not_a_dictionary(self, key):
+        with pytest.raises(ValueError, match='not a Dictionary or Stream'):
+            pikepdf.Page(Array([1])).get(key, 'default')
+
+
+def test_page_get_name_from_another_pdf(page):
+    with pikepdf.new() as other:
+        other.Root.Key = Name.A
+        other.Root.MissingKey = Name.Missing
+        with pikepdf.explicit_conversion():
+            assert page.get(other.Root.Key) == 1
+            assert page.get(other.Root.MissingKey, 'default') == 'default'
+
+
+def test_page_get_shares_the_value(page):
+    page.get(Name.Items).append(3)
+    page.get('/Items').append(4)
+    assert len(page.Items) == 4

@@ -9,6 +9,8 @@
 
 #include <cctype>
 #include <iomanip>
+#include <optional>
+#include <string>
 
 #include <qpdf/Pipeline.hh>
 #include <qpdf/Pl_Buffer.hh>
@@ -64,6 +66,17 @@ static void page_set_box(
 
     auto page = poh.getObjectHandle();
     page.replaceKey(key, adopt_into(live_owner(page), value.get()));
+}
+
+// The value of a key of the page's dictionary, or nothing if it has no such key.
+// Raises if the page is not a dictionary.
+static std::optional<QPDFObjectHandle> find_page_key(
+    QPDFPageObjectHelper &poh, std::string const &key)
+{
+    auto page = poh.getObjectHandle();
+    if (!page.isDictionary() && !page.isStream())
+        return object_get_key_locked(page, key);
+    return find_key_locked(page, key);
 }
 
 void init_page(py::module_ &m)
@@ -418,6 +431,27 @@ void init_page(py::module_ &m)
                 throw py::python_error();
             return rc == 1;
         }))
+        // The usual kinds of key are looked up here, under the locks of the page
+        // and the key, so that a miss does not cost an exception. Any other
+        // key is left to the binding of the dictionary, as above.
+        .def("get",
+            shallow([](QPDFPageObjectHelper &poh,
+                        std::string const &key,
+                        OpaqueObject const &default_) {
+                auto value = find_page_key(poh, key);
+                return value ? py::cast(*value) : default_.object();
+            }),
+            py::arg("key"),
+            py::arg("default") = py::none())
+        .def("get",
+            shallow([](QPDFPageObjectHelper &poh,
+                        QPDFObjectHandle &name,
+                        OpaqueObject const &default_) {
+                auto value = find_page_key(poh, name.getName());
+                return value ? py::cast(*value) : default_.object();
+            }),
+            py::arg("key"),
+            py::arg("default") = py::none())
         .def("get",
             unlocked([](QPDFPageObjectHelper &poh,
                          py::handle key,
