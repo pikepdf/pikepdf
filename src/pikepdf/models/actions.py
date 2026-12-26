@@ -269,11 +269,12 @@ class URIAction(Action):
     def uri(self) -> str | None:
         """The URI to resolve (``/URI``).
 
-        ``/URI`` is a 7-bit ASCII string, so when a ``str`` is assigned, its
-        non-ASCII characters are stored as percent-encoded UTF-8, as in
-        RFC 3987: ``https://example.com/ñ`` is stored, and then read, as
+        ``/URI`` is an ASCII string encoded in UTF-8 (ISO 32000-2, Table 210),
+        and a URI has only ASCII characters (RFC 3986). When a ``str`` is
+        assigned, its non-ASCII characters are stored as percent-encoded UTF-8,
+        as in RFC 3987: ``https://example.com/ñ`` is stored, and then read, as
         ``https://example.com/%C3%B1``. A stored string that holds UTF-8 bytes
-        despite this is decoded as UTF-8.
+        is decoded as UTF-8.
         """
         val = self.obj.get(Name.URI)
         if val is None:

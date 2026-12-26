@@ -224,7 +224,7 @@ def test_uri_action_stored_bytes(assigned, stored):
 def test_uri_action_reads_stored_bytes(conversion):
     with conversion():
         for raw in (
-            b'https://example.com/\xc3\x91',  # UTF-8, not allowed but found
+            b'https://example.com/\xc3\x91',  # UTF-8 without percent-encoding
             b'\xef\xbb\xbfhttps://example.com/\xc3\x91',  # UTF-8 with BOM
             b'https://example.com/\xd1',  # PDFDocEncoding
         ):
