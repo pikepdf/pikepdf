@@ -20,10 +20,27 @@ if (Test-Path $qpdfdir) {
     Remove-Item -Recurse -Force $qpdfdir
 }
 
-$qpdfurl = "https://github.com/qpdf/qpdf/releases/download/v$version/qpdf-$version-$msvc.zip"
+$filename = "qpdf-$version-$msvc.zip"
+$checksums = Join-Path $PSScriptRoot "qpdf.sha256"
+$expected = if (Test-Path -LiteralPath $checksums) {
+    Get-Content -LiteralPath $checksums | ForEach-Object {
+        $hash, $name = -split $_
+        if ($name -ceq $filename) { $hash }
+    }
+}
+if (-not $expected) {
+    throw "No SHA-256 for $filename. Run: uv run bin/update_qpdf_sha256.py"
+}
+
+$qpdfurl = "https://github.com/qpdf/qpdf/releases/download/v$version/$filename"
 echo "Download $qpdfurl"
 
 Invoke-WebRequest -Uri $qpdfurl -OutFile "qpdf-release.zip"
+$actual = (Get-FileHash -Algorithm SHA256 -LiteralPath "qpdf-release.zip").Hash
+if ($actual -ne $expected) {
+    throw "SHA-256 mismatch for $filename"
+}
+
 7z x "qpdf-release.zip" "-o$stage"
 $extracted = Get-ChildItem -Path $stage -Directory -Filter "qpdf-*" | Select-Object -First 1
 if (-not $extracted) {
