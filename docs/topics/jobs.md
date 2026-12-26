@@ -174,8 +174,11 @@ JobBuilder().input('report.pdf').output('out.pdf') \
 
 `JobBuilder` covers the common options with typed methods, but qpdf has a long
 tail of scalar flags. {meth}`~pikepdf.JobBuilder.set` reaches any of them using
-the same snake_case-to-camelCase convention. A boolean `True` enables a flag;
-any other value is stringified:
+the same snake_case-to-camelCase convention. A boolean `True` enables a flag and
+`False` is ignored. For options that qpdf takes as `y` or `n`
+(`compress_streams`, `keep_files_open` and `normalize_content`), a boolean is
+converted to `y` or `n`; for `remove_unreferenced_resources`, to `yes` or `no`.
+`int`, `float` and path-like values are converted to strings:
 
 ```python
 JobBuilder().input('in.pdf').output('out.pdf') \
