@@ -1126,6 +1126,51 @@ def test_ccitt_photometry(sandwich, blackis1, decode, expected):
     assert im.getpixel((0, 0)) == expected, f"Expected background pixel = {expected}"
 
 
+@pytest.mark.parametrize('blackis1', [False, True])
+@pytest.mark.parametrize(
+    'base, palette, mode, extension',
+    [
+        (Name.DeviceGray, b'\x00\xff', '1', '.tif'),
+        (Name.DeviceGray, b'\xff\x00', '1', '.tif'),
+        (Name.DeviceRGB, b'\x00\x00\x00\xff\xff\xff', '1', '.tif'),
+        (Name.DeviceRGB, b'\xff\xff\xff\x00\x00\x00', '1', '.tif'),
+        (Name.DeviceRGB, b'\xff\xff\xff\x00\x00\x00\x0a', '1', '.tif'),
+        (Name.DeviceCMYK, b'\x00\x00\x00\x00\x00\x00\x00\xff', '1', '.tif'),
+        (Name.DeviceGray, b'\x40\xc0', 'P', '.png'),
+        (Name.DeviceRGB, b'\xff\x00\x00\x00\x00\xff', 'P', '.png'),
+        (Name.DeviceCMYK, b'\x00\xff\xff\x00\xff\x00\x00\x00', 'CMYK', '.tiff'),
+    ],
+)
+def test_ccitt_palette(sandwich, blackis1, base, palette, mode, extension):
+    # The palette of a CCITT image must be applied, as it is for the same samples
+    # stored with another filter.
+    xobj, pdf = sandwich
+    xobj.DecodeParms.BlackIs1 = blackis1
+    samples = PdfImage(xobj).as_pil_image()
+    xobj.ColorSpace = Array([Name.Indexed, base, 1, palette])
+    flate = Stream(
+        pdf,
+        samples.tobytes(),
+        BitsPerComponent=1,
+        ColorSpace=xobj.ColorSpace,
+        Width=xobj.Width,
+        Height=xobj.Height,
+        Type=Name.XObject,
+        Subtype=Name.Image,
+    )
+    expected = PdfImage(flate).as_pil_image().convert('RGB')
+
+    pim = PdfImage(xobj)
+    im = pim.as_pil_image()
+    assert im.mode == mode
+    assert im.convert('RGB').tobytes() == expected.tobytes()
+
+    bio = BytesIO()
+    assert pim.extract_to(stream=bio) == extension
+    bio.seek(0)
+    assert Image.open(bio).convert('RGB').tobytes() == expected.tobytes()
+
+
 def test_ccitt_encodedbytealign(sandwich):
     xobj, _pdf = sandwich
 

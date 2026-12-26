@@ -269,6 +269,8 @@ when:
 - a JPEG declares a non-default `/ColorTransform` (a YCCK CMYK or non-YCbCr RGB
   JPEG) and so cannot be written as a plain `.jpg`; Pillow decodes it, honouring
   the JPEG's own markers;
+- a CCITT fax has a palette with colours other than black and white, which a
+  bilevel `.tif` cannot hold; Pillow decodes it and the palette is applied;
 - a `/Lab` image is mapped into Pillow's `LAB` representation;
 - a 16-bit RGB or CMYK image is reduced to 8 bits (Pillow has no 48/64-bit mode;
   16-bit grayscale is preserved losslessly);
