@@ -84,7 +84,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .qpdf-cache
-          key: qpdf-tsan-${{ steps.compiler.outputs.id }}-${{ hashFiles('pyproject.toml', '.github/workflows/tsan.yml', 'build-scripts/posix-*.bash') }}
+          key: qpdf-tsan-${{ steps.compiler.outputs.id }}-${{ hashFiles('pyproject.toml', '.github/workflows/tsan.yml', 'build-scripts/posix-*.bash', 'build-scripts/qpdf.sha256') }}
 
       - name: Build qpdf with TSan
         run: |

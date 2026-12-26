@@ -28,6 +28,15 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Release builds now check qpdf source tarballs and Windows zips against
+  pinned SHA-256 hashes before extracting them.
+- Fixed {attr}`pikepdf.JavaScriptAction.javascript` for a script stored in a
+  stream, which ISO 32000-2 (Table 221) allows. It returned
+  `pikepdf.Stream(...)` text instead of the script.
+- Fixed {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` for multiline
+  fields whose font has a `/Leading`. pikepdf used that number as points, but it
+  is in glyph space (ISO 32000-2, 9.8.1), so lines were drawn too far apart or
+  outside the field. The line spacing is now never smaller than the font size.
 - Fixed {meth}`pikepdf.JobBuilder.normalize_content`, which always raised
   {class}`pikepdf.JobUsageError`.
 - Fixed {meth}`pikepdf.JobBuilder.set` for `compress_streams`,
