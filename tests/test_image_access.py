@@ -1171,6 +1171,26 @@ def test_ccitt_palette(sandwich, blackis1, base, palette, mode, extension):
     assert Image.open(bio).convert('RGB').tobytes() == expected.tobytes()
 
 
+@pytest.mark.parametrize('base', ['separation', 'lab', 'truncated'])
+def test_ccitt_uninterpretable_palette_ignored(sandwich, base):
+    xobj, _pdf = sandwich
+    if base == 'separation':
+        tint = Dictionary(FunctionType=2, Domain=[0, 1], C0=[1], C1=[0], N=1)
+        base = Array([Name.Separation, Name.Spot, Name.DeviceGray, tint])
+        palette = b'\xff\x00'
+    elif base == 'lab':
+        base = Array([Name.Lab, Dictionary(WhitePoint=[0.95, 1, 1.09])])
+        palette = b'\xff\x80\x80\x00\x80\x80'
+    else:
+        base = Name.DeviceRGB
+        palette = b'\xff\xff\xff'  # Too short for two entries
+    expected = PdfImage(xobj).as_pil_image().tobytes()
+    xobj.ColorSpace = Array([Name.Indexed, base, 1, palette])
+    pim = PdfImage(xobj)
+    assert pim.as_pil_image().tobytes() == expected
+    assert pim.extract_to(stream=BytesIO()) == '.tif'
+
+
 def test_ccitt_encodedbytealign(sandwich):
     xobj, _pdf = sandwich
 
