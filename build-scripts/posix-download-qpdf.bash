@@ -9,7 +9,7 @@ filename=${QPDF_RELEASE##*/}
 checksums="$(dirname "$0")/qpdf.sha256"
 if ! expected=$(awk -v name="$filename" '$2 == name { print $1 }' "$checksums") ||
    [ -z "$expected" ]; then
-  echo "No SHA-256 for $filename. Add its line from qpdf-$1.sha256 to $checksums." >&2
+  echo "No SHA-256 for $filename. Run: uv run bin/update_qpdf_sha256.py" >&2
   exit 1
 fi
 

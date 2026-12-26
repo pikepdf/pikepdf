@@ -29,7 +29,7 @@ $expected = if (Test-Path -LiteralPath $checksums) {
     }
 }
 if (-not $expected) {
-    throw "No SHA-256 for $filename. Add its line from qpdf-$version.sha256 to $checksums."
+    throw "No SHA-256 for $filename. Run: uv run bin/update_qpdf_sha256.py"
 }
 
 $qpdfurl = "https://github.com/qpdf/qpdf/releases/download/v$version/$filename"

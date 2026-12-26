@@ -11,10 +11,19 @@ The build checks each download against `build-scripts/qpdf.sha256` before
 extraction. Linux uses `sha256sum`, macOS falls back to `shasum -a 256`,
 and Windows uses `Get-FileHash`.
 
-When changing qpdf versions in `pyproject.toml`, verify each new archive
-against the release's `qpdf-<version>.sha256` and copy its line into the list.
-`QPDF_VERSION` needs the source tarball and both Windows zips (`msvc64` and
-`msvc-arm64`). The `sdist` and `docs` jobs need the `QPDF_MIN_VERSION` tarball.
+That file is generated. After changing `QPDF_VERSION` or `QPDF_MIN_VERSION` in
+`pyproject.toml`, run:
+
+```bash
+uv run bin/update_qpdf_sha256.py
+```
+
+It downloads the checksum file of each pinned qpdf release, verifies its GPG
+signature, and rewrites the list with exactly the archives that CI uses: the
+source tarball of both versions, and the two Windows zips of `QPDF_VERSION`. A
+commit hook, which also runs in CI, rejects a list that doesn't match
+`pyproject.toml`, and a build stops if the hash of a download is wrong or
+missing. So a release can't go out with bait instead of the qpdf we pinned.
 
 ## Crypto provider
 
@@ -68,8 +77,8 @@ a miss it downloads and compiles qpdf as usual, then archives what
 `cmake --install` installed, and the job saves that to the cache.
 
 The cache key hashes `pyproject.toml` (the qpdf version and image choice),
-`build.yml` (the cibuildwheel version, which pins the image tag) and the POSIX
-build scripts, so any change to them rebuilds qpdf once. The yum/apk package
+`build.yml` (the cibuildwheel version, which pins the image tag), the POSIX
+build scripts and `qpdf.sha256`, so any change to them rebuilds qpdf once. The yum/apk package
 installs still run on a hit, since libqpdf links libjpeg and zlib at run time.
 
 ## macOS generally

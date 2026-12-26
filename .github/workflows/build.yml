@@ -51,13 +51,14 @@ jobs:
       # compiles it as before and one of them saves it. The container reaches
       # .qpdf-cache through cibuildwheel's /host mount. The key covers
       # QPDF_VERSION and the image choice (pyproject.toml), the cibuildwheel pin
-      # that selects the image tag (build.yml), and the build scripts.
+      # that selects the image tag (build.yml), the build scripts, and the pinned
+      # hashes of the qpdf source.
       - name: Restore cached qpdf build
         id: qpdf-cache
         uses: actions/cache/restore@v6
         with:
           path: .qpdf-cache
-          key: qpdf-${{ matrix.image }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash') }}
+          key: qpdf-${{ matrix.image }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash', 'build-scripts/qpdf.sha256') }}
 
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.2.1
@@ -105,7 +106,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .qpdf-cache
-          key: qpdf-${{ matrix.platform }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash') }}
+          key: qpdf-${{ matrix.platform }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash', 'build-scripts/qpdf.sha256') }}
 
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.2.1
