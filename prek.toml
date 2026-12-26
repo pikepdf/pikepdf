@@ -78,6 +78,17 @@ language = "system"
 entry = "uv run clang-format --dry-run --Werror"
 files = "^src/.*\\.(cpp|h|hpp)$"
 
+# The builds only accept qpdf archives whose hash is listed. This catches a
+# version pin that moved without its hashes; it doesn't use the network.
+[[repos.hooks]]
+id = "qpdf-sha256"
+name = "qpdf hashes match the versions in pyproject.toml"
+language = "system"
+entry = "uv run python bin/update_qpdf_sha256.py --check"
+files = "^(pyproject\\.toml|build-scripts/qpdf\\.sha256)$"
+pass_filenames = false
+require_serial = true
+
 # Private data members are named with a trailing underscore, which makes
 # this-> unnecessary. This catches the this-> half of that convention; nothing
 # here checks the names themselves.

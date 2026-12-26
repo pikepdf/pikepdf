@@ -8,7 +8,7 @@ from typing import cast
 
 from pikepdf._core import Pdf
 from pikepdf.models.outlines import Destination, _resolve_destination_value
-from pikepdf.objects import Array, Dictionary, Name, Object, String
+from pikepdf.objects import Array, Dictionary, Name, Object, Stream, String
 
 
 class Action:
@@ -326,9 +326,17 @@ class JavaScriptAction(Action):
 
     @property
     def javascript(self) -> str | None:
-        """The script to execute (``/JS``)."""
+        """The script to execute (``/JS``).
+
+        The script may be stored in the PDF as a text string or a text stream.
+        """
         val = self.obj.get(Name.JS)
-        return str(val) if val is not None else None
+        if val is None:
+            return None
+        if isinstance(val, Stream):
+            # A text stream holds the same bytes a text string would (7.9.3)
+            val = String(val.read_bytes())
+        return str(val)
 
     @javascript.setter
     def javascript(self, value: str | None) -> None:
