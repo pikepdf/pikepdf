@@ -28,6 +28,8 @@ the architecture notes on thread safety.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
+- {meth}`pikepdf.form.Form.items` no longer raises `IndexError` when a page
+  has radio buttons whose group is missing from the form's field tree.
 - {meth}`pikepdf.Object.get`, {meth}`pikepdf.Page.get`, `Object.get_raw` and the
   typed getters such as `Object.get_int` are now several times faster when the key
   or path does not exist, and so is testing whether an object contains a
