@@ -561,6 +561,23 @@ class TestCanvas:
             hex_bytes = msg.encode('utf-16be').hex().encode('ascii')
             assert hex_bytes in pdf.pages[0].Contents.read_bytes()
 
+    @pytest.mark.parametrize('previews', [1, 2])
+    def test_preview_preserves_drawing_state(self, previews):
+        def draw_canvas(preview_count):
+            canvas = Canvas(page_size=(100, 100))
+            canvas.do.cm(Matrix().translated(20, 0))
+            canvas.do.fill_color(Color(1, 0, 0, 1)).rect(0, 0, 5, 5, fill=True)
+            for _ in range(preview_count):
+                with canvas.to_pdf() as snapshot:
+                    snapshot.check_pdf_syntax()
+            canvas.do.rect(10, 10, 5, 5, fill=True)
+            with canvas.to_pdf() as final:
+                return final.pages[0].Contents.read_bytes()
+
+        # Taking intermediate snapshots must not insert graphics-state
+        # resets, which would lose the current transform and fill color.
+        assert draw_canvas(previews) == draw_canvas(0)
+
     def test_stack_abuse(self, caplog):
         canvas = Canvas(page_size=(100, 100))
         canvas.do.pop().pop()

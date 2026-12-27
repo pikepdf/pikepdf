@@ -988,13 +988,14 @@ class Canvas:
 
     def to_pdf(self) -> Pdf:
         """Render the canvas as a single page PDF."""
-        self.do.pop()
-        if self._accessor._stack_depth != 0:
+        if self._accessor._stack_depth != 1:
             log.warning(
                 "Graphics state stack is not empty when page saved - "
                 "rendering may be incorrect"
             )
-        self._page.Contents = self._pdf.make_stream(self._cs.build())
+        # Close the canvas' outer graphics state in the exported snapshot
+        # without changing the live content stream or its graphics state.
+        self._page.Contents = self._pdf.make_stream(self._cs.build() + b"Q\n")
         for li in self._images:
             self._page.Resources.XObject[li.name] = self._save_image(li)
         bio = BytesIO()
@@ -1002,8 +1003,6 @@ class Canvas:
         bio.seek(0)
         result = Pdf.open(bio)
 
-        # Reset the graphics state to before we saved the page
-        self.do.push()
         return result
 
     def _repr_mimebundle_(self, include: Any = None, exclude: Any = None) -> Any:
