@@ -66,6 +66,13 @@ the architecture notes on thread safety.
   `/summation` were read as the letters Π and Σ, so Σ could be written with the
   code of ∑, and ∏ and ∑ were dropped with a warning. All four now follow the
   Adobe Glyph List.
+- Fixed {attr}`pikepdf.models.actions.URIAction.uri` storing non-ASCII
+  characters in `/URI` as PDFDocEncoding or UTF-16. `/URI` is an ASCII string
+  encoded in UTF-8 (ISO 32000-2, Table 210), and a URI has only ASCII
+  characters (RFC 3986). Other characters are now percent-encoded as UTF-8
+  (RFC 3987), so `https://example.com/ñ` is stored as
+  `https://example.com/%C3%B1`. An existing `/URI` that holds UTF-8 bytes is
+  now read correctly.
 
 ## v10.19.0
 
