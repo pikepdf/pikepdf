@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 James R. Barlow
+# SPDX-License-Identifier: MPL-2.0
+
+name: Rerun jobs that got no runner
+
+# GitHub is short of macOS runners, and cancels jobs that wait too long for one.
+# This can be removed when that no longer happens. See
+# docs/references/build_process.md.
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  rerun:
+    if: github.repository == 'pikepdf/pikepdf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Rerun starved jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 bin/rerun_starved_jobs.py "$GITHUB_REPOSITORY" build.yml

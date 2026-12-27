@@ -105,6 +105,18 @@ to confirm that they work. That would be another big build overhaul.
 Users who build from source have more options and can likely get
 functional builds on older macOS versions.
 
+### Shortage of macOS runners
+
+Since November 2026, GitHub has often had too few Apple silicon runners. It
+cancels a job that waits too long for one, which makes the whole run fail and
+skips staging the release artifacts. No other runner label avoids this:
+`macos-latest` is short of machines too, and would build for a newer macOS.
+
+To cope, `build.yml` skips outdated commits, and `rerun-starved.yml` looks every
+half hour for runs that failed only for lack of a runner and reruns those jobs,
+up to 8 attempts per run. It does not touch runs with a real failure. Remove
+that workflow and `bin/rerun_starved_jobs.py` once the shortage is over.
+
 ## Historical decisions
 
 Background on choices that are no longer current, kept because the reasoning
