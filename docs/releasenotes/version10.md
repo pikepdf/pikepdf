@@ -37,6 +37,12 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
+- Fixed the colours of JPEG images from {meth}`pikepdf.PdfImage.as_pil_image`.
+  A CMYK JPEG came out as a negative, unless a `/Decode` array reverses it, and
+  `/Decode` was ignored for grayscale and RGB. {meth}`pikepdf.PdfImage.extract_to`
+  now applies `/Decode` to grayscale and RGB JPEGs too, and returns a `.png` for
+  them. It still copies a CMYK JPEG as it is. Code that reverses these colours
+  itself must no longer do so.
 
 ## v10.19.1
 

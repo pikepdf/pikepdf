@@ -46,11 +46,8 @@ def apply_decode_array(pim: PdfImage, im: Image.Image) -> Image.Image:
     if not raw_decode:
         return im
 
-    # JPEG and JPEG 2000 carry their own color/inversion semantics (notably
-    # the Adobe APP14 marker for inverted CMYK), which Pillow already honors
-    # when decoding. Applying /Decode on top would double-apply it, so defer
-    # to the codec. Such images are extracted directly without transcoding.
-    if any(filt in ('/DCTDecode', '/JPXDecode') for filt in pim.filters):
+    # /Decode is ignored for JPEG 2000 images (ISO 32000-2, 7.4.9).
+    if '/JPXDecode' in pim.filters:
         return im
 
     # /Lab images bake their /Decode remap into the LAB transcode.

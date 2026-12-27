@@ -181,10 +181,13 @@ def extract_direct(
     if filters == ['/DCTDecode'] and (
         pim.mode == 'L' or normal_dct_rgb() or normal_dct_cmyk()
     ):
-        # /Decode is intentionally not applied to JPEG: the codec carries its
-        # own color semantics (notably the Adobe APP14 marker for inverted
-        # CMYK), which Pillow already honors; re-applying /Decode would
-        # double-invert. See _postprocess.apply_decode_array.
+        # A JPEG file cannot say that its samples need to be remapped. A CMYK
+        # file is copied anyway: programs that open one expect the reversed
+        # samples that a PDF marks with /Decode [1 0 1 0 1 0 1 0].
+        decode = pim._decode_array
+        identity = decode == (0.0, 1.0) * (len(decode) // 2)
+        if apply_decode_array and not identity and pim.mode != 'CMYK':
+            return None
         stream.write(data)
         return '.jpg'
 
@@ -202,6 +205,23 @@ PIL_FORMAT_FOR_DIRECT_EXTENSION: dict[str, str] = {
     '.jp2': 'JPEG2000',
     '.tif': 'TIFF',
 }
+
+
+def restore_jpeg_samples(im: Image.Image) -> Image.Image:
+    """Return a JPEG opened by Pillow with the samples that the file stores.
+
+    Pillow reverses every CMYK JPEG, since Adobe programs write them reversed.
+    PDF viewers do not: they use the stored samples, and a PDF whose JPEG is
+    reversed has a /Decode array that says so (ISO 32000-2, 8.9.5.2).
+    """
+    from PIL import ImageChops
+
+    if im.mode != 'CMYK':
+        return im
+    out = ImageChops.invert(im)
+    out.info.update(im.info)
+    im.close()
+    return out
 
 
 def extract_direct_jpx(
@@ -351,8 +371,8 @@ def _transcoded_jpeg(pim: PdfImage) -> Image.Image:
     Used when the JPEG cannot be copied out as a standalone file -- for
     example a non-default /ColorTransform (a YCCK CMYK or a non-YCbCr RGB
     JPEG) -- so it must be decoded to pixels. Pillow's decoder honours the
-    JPEG's own markers (the Adobe APP14 transform that signals YCbCr/YCCK and
-    inverted CMYK), which the raw PDF parameters cannot convey.
+    JPEG's own markers (the Adobe APP14 transform that signals YCbCr/YCCK),
+    which the raw PDF parameters cannot convey.
     """
     from PIL import Image
 
@@ -371,7 +391,7 @@ def _transcoded_jpeg(pim: PdfImage) -> Image.Image:
     except Exception:
         im.close()
         raise
-    return im
+    return restore_jpeg_samples(im)
 
 
 def _transcoded_ccitt(pim: PdfImage) -> Image.Image:
