@@ -37,6 +37,11 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
+- Fixed filling a multiline or combed text field with a character that the
+  field's font cannot encode, when using
+  {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. This raised
+  `UnicodeEncodeError` after the field's value was already set. The character is
+  now drawn as `?`, as in single-line fields; the value itself is unchanged.
 
 ## v10.19.1
 

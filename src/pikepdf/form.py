@@ -1144,6 +1144,23 @@ def _text_stream_builder(da: bytes) -> Generator[ContentStreamBuilder]:
     content_builder.end_marked_content()
 
 
+def _encode_for_display(font: SimpleFont, text: str) -> bytes:
+    """Encode text for the font, with '?' for characters it cannot encode.
+
+    QPDF does the same when it generates the appearance of a single-line field.
+    """
+    try:
+        return font.encode(text)
+    except NotImplementedError:
+        # If the font uses an unsupported encoding, we will assume it is at least an
+        # ASCII-compatible encoding and go for it.
+        return text.encode('ascii', errors='replace')
+    except UnicodeEncodeError:
+        if len(text) == 1:
+            return b'?'
+        return b''.join(_encode_for_display(font, char) for char in text)
+
+
 def _layout_multiline_text(
     content: ContentStreamBuilder, text: str, da_info: _DaInfo, bbox: Rectangle
 ) -> None:
@@ -1173,12 +1190,7 @@ def _layout_multiline_text(
     # Fallback to font size if line spacing not provided
     content.set_text_leading(da_info.line_spacing or font_size)
     width = bbox.width
-    try:
-        encoded_text = font.encode(text)
-    except NotImplementedError:
-        # If the font uses an unsupported encoding, we will assume it is at least an
-        # ASCII-compatible encoding and go for it.
-        encoded_text = text.encode('ascii', errors='replace')
+    encoded_text = _encode_for_display(font, text)
     for lineno, line in enumerate(encoded_text.splitlines()):
         if lineno != 0:
             # Manual newlines
@@ -1240,12 +1252,7 @@ def _layout_combed_text(
     parts: list[bytes | int | float | Decimal] = []
     last_width: Decimal = Decimal(0)
     for char in text:
-        try:
-            encoded_char = font.encode(char)
-        except NotImplementedError:
-            # If the font uses an unsupported encoding, we will assume it is at least an
-            # ASCII-compatible encoding and go for it.
-            encoded_char = char.encode('ascii', errors='replace')
+        encoded_char = _encode_for_display(font, char)
         space_needed = (font.unscaled_char_width(encoded_char) - comb_size_gs) / 2
         parts.append(last_width + space_needed)
         parts.append(encoded_char)
