@@ -1429,22 +1429,62 @@ def _approx(actual, expected, tol=12):
     return all(abs(a - e) <= tol for a, e in zip(actual, expected, strict=True))
 
 
-def test_decode_array_not_applied_to_dct():
-    # /Decode is deferred to the JPEG codec (which carries its own color
-    # semantics, e.g. the Adobe APP14 inverted-CMYK marker). pikepdf must not
-    # re-apply it: extract_to stays a direct .jpg and the pixels are not
-    # double-inverted, regardless of the flag.
+def _make_dct_xobject(pdf, samples, *, adobe_marker=True, decode=None):
+    """Make a JPEG image XObject whose data holds these sample values."""
+    mode, colorspace = {
+        1: ('L', Name.DeviceGray),
+        3: ('RGB', Name.DeviceRGB),
+        4: ('CMYK', Name.DeviceCMYK),
+    }[len(samples)]
+    if mode == 'CMYK':
+        samples = tuple(255 - v for v in samples)  # Pillow writes them reversed
+    xobj = _make_dct_rgb_xobject(pdf, Image.new(mode, (8, 8), samples), decode)
+    xobj.ColorSpace = colorspace
+    if mode == 'CMYK' and not adobe_marker:
+        data = xobj.read_raw_bytes()
+        start = data.index(b'\xff\xee')
+        end = start + 2 + int.from_bytes(data[start + 2 : start + 4], 'big')
+        xobj.write(data[:start] + data[end:], filter=Name.DCTDecode)
+    return xobj
+
+
+@pytest.mark.parametrize(
+    'samples, adobe_marker',
+    [
+        ((60,), False),
+        ((200, 50, 100), False),
+        ((10, 220, 200, 5), True),
+        ((10, 220, 200, 5), False),
+    ],
+)
+@pytest.mark.parametrize('reverse', [False, True])
+def test_dct_as_pil_image_applies_decode(samples, adobe_marker, reverse):
+    # PDF viewers use the samples of a JPEG as they are and remap them with
+    # /Decode like those of any other image. An Adobe marker changes nothing.
     pdf = Pdf.new()
-    src = Image.new('RGB', (8, 8), (200, 50, 100))
-    pim = PdfImage(_make_dct_rgb_xobject(pdf, src, decode=[1, 0, 1, 0, 1, 0]))
+    decode = [1, 0] * len(samples) if reverse else None
+    pim = PdfImage(
+        _make_dct_xobject(pdf, samples, adobe_marker=adobe_marker, decode=decode)
+    )
+    shown = tuple(255 - v for v in samples) if reverse else samples
 
-    assert _approx(pim.as_pil_image().getpixel((4, 4)), (200, 50, 100))
+    assert _approx(pim.as_pil_image().tobytes()[: len(samples)], shown)
+    raw = pim.as_pil_image(apply_decode_array=False)
+    assert _approx(raw.tobytes()[: len(samples)], samples)
 
-    for flag in (True, False):
+
+@pytest.mark.parametrize('samples', [(60,), (200, 50, 100)])
+def test_dct_extract_to_applies_decode(samples):
+    pdf = Pdf.new()
+    pim = PdfImage(_make_dct_xobject(pdf, samples, decode=[1, 0] * len(samples)))
+    for flag, extension, expected in [
+        (True, '.png', tuple(255 - v for v in samples)),
+        (False, '.jpg', samples),
+    ]:
         bio = BytesIO()
-        assert pim.extract_to(stream=bio, apply_decode_array=flag) == '.jpg'
+        assert pim.extract_to(stream=bio, apply_decode_array=flag) == extension
         bio.seek(0)
-        assert _approx(Image.open(bio).convert('RGB').getpixel((4, 4)), (200, 50, 100))
+        assert _approx(Image.open(bio).tobytes()[: len(samples)], expected)
 
 
 def test_decode_array_ccitt_respects_flag(sandwich):
