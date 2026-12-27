@@ -157,6 +157,32 @@ class TestSimpleFont:
             assert width is not None
             assert isinstance(width, (int, Decimal))
 
+    def test_encode_diffmap_symbol_glyph_names(self):
+        # Codes are those of the Symbol font. The Adobe Glyph List maps phi to
+        # U+03C6 and phi1 to U+03D5, and product and summation to the n-ary
+        # operators U+220F and U+2211, which are not the letters Pi and Sigma.
+        font = _bare_font(
+            BaseFont=Name.Symbol,
+            Encoding=pikepdf.Dictionary(
+                Differences=[
+                    80,
+                    Name.Pi,
+                    83,
+                    Name.Sigma,
+                    102,
+                    Name.phi,
+                    106,
+                    Name.phi1,
+                    213,
+                    Name.product,
+                    229,
+                    Name.summation,
+                ]
+            ),
+        )
+        assert font.encode('\u03a0\u03a3\u03c6\u03d5') == b'PSfj'
+        assert font.encode('\u220f\u2211') == b'\xd5\xe5'
+
 
 class TestFontMetricsConversionMode:
     """Font metrics are numbers to compute with, in either conversion mode."""

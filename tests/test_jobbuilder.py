@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
-from pikepdf import Encryption, JobBuilder, JobUsageError, Pdf, Permissions
+from pikepdf import Encryption, JobBuilder, JobUsageError, Name, Pdf, Permissions
 from pikepdf._core import Job
 from pikepdf.jobs import ALL_JSON_KEYS
 
@@ -199,12 +200,63 @@ def test_encrypt_bad_bits():
 
 def test_set_known_keys():
     spec = JobBuilder().set(no_warn=True, compression_level=5, verbose=False).to_json()
-    assert spec == {'noWarn': '', 'compressionLevel': 5}
+    assert spec == {'noWarn': '', 'compressionLevel': '5'}
 
 
 def test_set_unknown_key():
     with pytest.raises(ValueError, match='Unknown job option'):
         JobBuilder().set(definitely_not_a_key=1)
+
+
+@pytest.mark.parametrize('value, expected', [(True, 'y'), (False, 'n'), ('n', 'n')])
+@pytest.mark.parametrize(
+    'name, key',
+    [
+        ('compress_streams', 'compressStreams'),
+        ('keep_files_open', 'keepFilesOpen'),
+        ('normalize_content', 'normalizeContent'),
+    ],
+)
+def test_set_yes_no_option(name, key, value, expected):
+    job = JobBuilder().input('in.pdf').output('out.pdf').set(**{name: value})
+    assert job.to_json()[key] == expected
+    job.build().check_configuration()
+
+
+@pytest.mark.parametrize('value, expected', [(True, 'yes'), (False, 'no')])
+def test_set_remove_unreferenced_resources_bool(value, expected):
+    job = JobBuilder().input('in.pdf').output('out.pdf')
+    job.set(remove_unreferenced_resources=value)
+    assert job.to_json()['removeUnreferencedResources'] == expected
+    job.build().check_configuration()
+
+
+def test_set_true_flags_stay_empty():
+    job = JobBuilder().input('in.pdf').output('out.pdf')
+    job.set(recompress_flate=True, linearize=True, static_id=True)
+    spec = job.to_json()
+    assert spec['recompressFlate'] == spec['linearize'] == spec['staticId'] == ''
+    job.build().check_configuration()
+
+
+def test_set_numbers_and_paths():
+    job = (
+        JobBuilder()
+        .input('in.pdf')
+        .output('out-%d.pdf')
+        .set(compression_level=9, split_pages=2, min_version=1.7)
+        .set(password_file=Path('password.txt'))
+    )
+    spec = job.to_json()
+    assert spec['compressionLevel'] == '9'
+    assert spec['splitPages'] == '2'
+    assert spec['minVersion'] == '1.7'
+    assert spec['passwordFile'] == 'password.txt'
+
+
+def test_set_none_is_not_stringified():
+    # str(None) would make 'None' the password; None is left for qpdf to reject
+    assert JobBuilder().set(password=None).to_json() == {'password': None}
 
 
 # -- Phase 2: shapes --------------------------------------------------------
@@ -261,7 +313,7 @@ def test_transform_flags_shape():
         'flattenRotation': '',
         'generateAppearances': '',
         'coalesceContents': '',
-        'normalizeContent': '',
+        'normalizeContent': 'y',
     }
 
 
@@ -354,6 +406,36 @@ def test_run_set_page_labels(resources, outpdf):
 
 
 # -- Equivalence: actually run qpdf -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    'normalize',
+    [
+        lambda job: job.normalize_content(),
+        lambda job: job.set(normalize_content=True),
+    ],
+    ids=['method', 'set'],
+)
+def test_run_normalize_content(outdir, normalize):
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        page.Contents = pdf.make_stream(b'q\r\nQ\r\n')
+        pdf.save(outdir / 'in.pdf')
+    job = JobBuilder().input(outdir / 'in.pdf').output(outdir / 'out.pdf')
+    normalize(job).run()
+    with Pdf.open(outdir / 'out.pdf') as pdf:
+        assert pdf.pages[0].Contents.read_bytes() == b'q\nQ\n'
+
+
+def test_run_set_compress_streams_false(outdir):
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        page.Contents = pdf.make_stream(b'q Q ' * 100)
+        pdf.save(outdir / 'in.pdf', compress_streams=False)
+    job = JobBuilder().input(outdir / 'in.pdf').output(outdir / 'out.pdf')
+    job.set(compress_streams=False).run()
+    with Pdf.open(outdir / 'out.pdf') as pdf:
+        assert Name.Filter not in pdf.pages[0].Contents
 
 
 def test_run_passthrough(resources, outpdf):

@@ -4,11 +4,26 @@
 
 from __future__ import annotations
 
+import codecs
+import re
+from contextlib import suppress
 from typing import cast
+from urllib.parse import quote
 
 from pikepdf._core import Pdf
 from pikepdf.models.outlines import Destination, _resolve_destination_value
-from pikepdf.objects import Array, Dictionary, Name, Object, String
+from pikepdf.objects import Array, Dictionary, Name, Object, Stream, String
+
+# Surrogates are not matched: they have no UTF-8 form, and String() rejects them
+_NON_ASCII = re.compile(r'[^\x00-\x7f\ud800-\udfff]+')
+
+
+def _iri_to_uri(iri: str) -> str:
+    """Percent-encode the non-ASCII characters of an IRI (RFC 3987 section 3.1).
+
+    All ASCII characters, including ``%``, are left as they are.
+    """
+    return _NON_ASCII.sub(lambda m: quote(m[0]), iri)
 
 
 class Action:
@@ -252,9 +267,26 @@ class URIAction(Action):
 
     @property
     def uri(self) -> str | None:
-        """The URI to resolve (``/URI``)."""
+        """The URI to resolve (``/URI``).
+
+        ``/URI`` is an ASCII string encoded in UTF-8 (ISO 32000-2, Table 210),
+        and a URI has only ASCII characters (RFC 3986). When a ``str`` is
+        assigned, its non-ASCII characters are stored as percent-encoded UTF-8,
+        as in RFC 3987: ``https://example.com/ñ`` is stored, and then read, as
+        ``https://example.com/%C3%B1``. A stored string that holds UTF-8 bytes
+        is decoded as UTF-8.
+        """
         val = self.obj.get(Name.URI)
-        return str(val) if val is not None else None
+        if val is None:
+            return None
+        if isinstance(val, String):
+            raw = bytes(val)
+            # str() handles a byte order mark; without one it assumes
+            # PDFDocEncoding, which garbles UTF-8
+            if not raw.startswith(codecs.BOM_UTF8):
+                with suppress(UnicodeDecodeError):
+                    return raw.decode('utf-8')
+        return str(val)
 
     @uri.setter
     def uri(self, value: str | None) -> None:
@@ -262,6 +294,8 @@ class URIAction(Action):
             if Name.URI in self.obj:
                 del self.obj.URI
         else:
+            if isinstance(value, str):
+                value = _iri_to_uri(value)
             self.obj.URI = String(value)
 
     @property
@@ -326,9 +360,17 @@ class JavaScriptAction(Action):
 
     @property
     def javascript(self) -> str | None:
-        """The script to execute (``/JS``)."""
+        """The script to execute (``/JS``).
+
+        The script may be stored in the PDF as a text string or a text stream.
+        """
         val = self.obj.get(Name.JS)
-        return str(val) if val is not None else None
+        if val is None:
+            return None
+        if isinstance(val, Stream):
+            # A text stream holds the same bytes a text string would (7.9.3)
+            val = String(val.read_bytes())
+        return str(val)
 
     @javascript.setter
     def javascript(self, value: str | None) -> None:

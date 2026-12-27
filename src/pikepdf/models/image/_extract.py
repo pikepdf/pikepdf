@@ -33,6 +33,7 @@ from pikepdf.models._image_exceptions import (
 from pikepdf.models.image._bomb import _pillow_pixel_limit
 from pikepdf.models.image._shared import (
     TERMINAL_FILTERS,
+    PaletteData,
     RGBDecodeArray,
     _decodeparms_list,
     _metadata_from_obj,
@@ -82,6 +83,43 @@ def remove_simple_filters(pim: PdfImage) -> tuple[bytes, list[str]]:
         return obj_copy.read_bytes(StreamDecodeLevel.specialized), pim.filters[n:]
 
 
+# For each base colour space of a palette, the entries that are black and white.
+_BLACK_AND_WHITE = {
+    'L': (b'\x00', b'\xff'),
+    'RGB': (b'\x00\x00\x00', b'\xff\xff\xff'),
+    'CMYK': (b'\x00\x00\x00\xff', b'\x00\x00\x00\x00'),
+}
+
+
+def _ccitt_palette(pim: PdfImage) -> PaletteData | None:
+    """Return the palette of a CCITT image if it changes the image's colours.
+
+    Without a palette, sample 0 is black and sample 1 is white. Returns None
+    when the image has no palette, when its palette says the same, or when the
+    palette cannot be interpreted.
+    """
+    if not pim.indexed:
+        return None
+    try:
+        palette = pim.palette
+    except (NotImplementedError, UnsupportedImageTypeError, ValueError):
+        return None
+    if palette is None or palette.base_colorspace not in _BLACK_AND_WHITE:
+        return None
+    black, white = _BLACK_AND_WHITE[palette.base_colorspace]
+    # A 1-bit image uses two entries; the lookup string may be longer.
+    entries = palette.palette[: 2 * len(black)]
+    if len(entries) < 2 * len(black) or entries == black + white:
+        return None
+    return PaletteData(palette.base_colorspace, entries)
+
+
+def _is_white_and_black(palette: PaletteData) -> bool:
+    """Return True if palette entry 0 is white and entry 1 is black."""
+    black, white = _BLACK_AND_WHITE[palette.base_colorspace]
+    return palette.palette == white + black
+
+
 def extract_direct(
     pim: PdfImage, *, stream: BinaryIO, apply_decode_array: bool = True
 ) -> str | None:
@@ -90,9 +128,10 @@ def extract_direct(
     Returns the file extension and writes the file to *stream* if the image
     can be produced without transcoding (honoring *apply_decode_array*),
     otherwise returns None so the caller can transcode. CCITTFax can always
-    honor /Decode by setting the TIFF photometry tag; DCT/JPX cannot
-    represent a non-identity /Decode in a copied stream, so they decline
-    when one must be applied.
+    honor /Decode by setting the TIFF photometry tag, which also covers a
+    black and white palette, but it declines when the palette has other
+    colours. DCT/JPX cannot represent a non-identity /Decode in a copied
+    stream, so they decline when one must be applied.
 
     Args:
         pim: the image to extract
@@ -125,6 +164,9 @@ def extract_direct(
     data, filters = remove_simple_filters(pim)
 
     if filters == ['/CCITTFaxDecode']:
+        palette = _ccitt_palette(pim)
+        if palette is not None and not _is_white_and_black(palette):
+            return None  # A bilevel TIFF cannot hold the palette's colours
         if pim.colorspace == '/ICCBased':
             icc = pim._iccstream.read_bytes()
         else:
@@ -332,6 +374,28 @@ def _transcoded_jpeg(pim: PdfImage) -> Image.Image:
     return im
 
 
+def _transcoded_ccitt(pim: PdfImage) -> Image.Image:
+    """Decode a CCITTFaxDecode image with Pillow and apply its palette.
+
+    Used when the palette holds colours other than black and white, so that the
+    image cannot be copied out as a bilevel TIFF.
+    """
+    from PIL import Image
+
+    data, filters = remove_simple_filters(pim)
+    palette = _ccitt_palette(pim)
+    if filters != ['/CCITTFaxDecode'] or palette is None:
+        raise UnsupportedImageTypeError(repr(pim) + ", " + repr(pim.obj))
+    header = generate_ccitt_header_from_image(pim, data, apply_decode_array=False)
+    with (
+        _pillow_pixel_limit(None),
+        Image.open(BytesIO(header + data), formats=('TIFF',)) as im,
+    ):
+        return _transcoding.fix_1bit_palette_image(
+            im, palette.base_colorspace, palette.palette
+        )
+
+
 def extract_transcoded(pim: PdfImage) -> Image.Image:
     """Decode the image to pixels and build a Pillow image.
 
@@ -353,6 +417,8 @@ def extract_transcoded(pim: PdfImage) -> Image.Image:
         # /ColorTransform) is decoded by Pillow rather than read as raw
         # samples, which qpdf cannot produce for DCTDecode at this level.
         im = _transcoded_jpeg(pim)
+    elif '/CCITTFaxDecode' in pim.filters:
+        im = _transcoded_ccitt(pim)
     elif pim.colorspace == '/Lab' and not pim.indexed:
         im = _transcoded_lab(pim)
     elif pim.bits_per_component == 16:
@@ -440,6 +506,11 @@ def generate_ccitt_header_from_image(
     # of CCITT decoding itself and always honored; the /Decode remap is
     # only baked in when the caller wants it applied.
     if apply_decode_array and len(decode) == 2 and decode == (1.0, 0.0):
+        photometry = 1 - photometry
+
+    # A palette whose entry 0 is white and entry 1 is black inverts it too.
+    palette = _ccitt_palette(pim)
+    if palette is not None and _is_white_and_black(palette):
         photometry = 1 - photometry
 
     img_size = len(data)
