@@ -227,6 +227,31 @@ class TestCharWidthOutsideWidthsRange:
         assert font.unscaled_char_width('A') == 600
 
 
+    def test_unmappable_char_width_is_zero(self):
+        font = SimpleFont(
+            pikepdf.Dictionary(
+                Type=Name.Font,
+                Subtype=Name.Type1,
+                BaseFont=Name.Test,
+                Encoding=pikepdf.Dictionary(
+                    Type=Name.Encoding,
+                    Differences=[65, Name.A],
+                ),
+                FirstChar=65,
+                LastChar=65,
+                Widths=[600],
+                FontDescriptor=pikepdf.Dictionary(MissingWidth=250),
+            )
+        )
+        # encode() warns about and skips the unmappable character, so it
+        # contributes no width, matching text_width().
+        assert font.unscaled_char_width('A') == 600
+        assert font.unscaled_char_width('é') == 0
+        assert font.unscaled_char_width('') == 0
+        assert font.unscaled_char_width(b'') == 0
+        assert font.text_width('é', 12) == 0
+
+
 class TestTextWidthSpacing:
     """Character and word spacing are unscaled text space, not glyph space."""
 
