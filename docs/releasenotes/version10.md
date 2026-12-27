@@ -41,6 +41,8 @@ the architecture notes on thread safety.
   its `/Kids`, such as a box that appears on several pages. Setting `checked`
   raised `AttributeError`, and so did `states` and `on_value`. All widgets are
   now updated.
+- Release builds now check qpdf source tarballs and Windows zips against
+  pinned SHA-256 hashes before extracting them.
 
 ## v10.19.0
 

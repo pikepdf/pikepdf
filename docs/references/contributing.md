@@ -63,7 +63,11 @@ If you are proposing a change that will require a new dependency, we
 prefer dependencies that are already packaged by Debian or Red Hat. This makes
 life much easier for our downstream package maintainers.
 
-Dependencies must also be compatible with the source code license.
+We are more relaxed about dependencies that are only used by the tests or by
+development scripts, since they never reach the people who install pikepdf.
+Those may come straight from PyPI, as long as they are fresh and well kept.
+
+Dependencies of pikepdf itself must also be compatible with the source code license.
 
 ## English style guide
 
