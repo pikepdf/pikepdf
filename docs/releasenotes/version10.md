@@ -18,6 +18,11 @@ the architecture notes on thread safety.
 
 ## v10.20.0
 
+- Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` raising
+  `IndexError` for a character with no mapping in the font's encoding (and for
+  an empty string or byte string). Such a character is skipped by
+  {meth}`pikepdf.canvas.SimpleFont.encode`, so it now contributes zero width,
+  consistent with {meth}`pikepdf.canvas.SimpleFont.text_width`.
 - pikepdf now has a built-in decoder for JBIG2 images, based on
   [hayro-jbig2](https://github.com/LaurenzV/hayro), and binary wheels no longer
   need the external program jbig2dec. The new decoder supports parts of the
