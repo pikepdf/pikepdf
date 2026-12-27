@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 James R. Barlow
+# SPDX-License-Identifier: MPL-2.0
+
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        # Coverage of the locking code in src/core varies with thread timing,
+        # so allow small drops.
+        threshold: 0.1%
