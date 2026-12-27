@@ -32,6 +32,9 @@ the architecture notes on thread safety.
   typed getters such as `Object.get_int` are now several times faster when the key
   or path does not exist, and so is testing whether an object contains a
   {class}`pikepdf.NamePath`.
+- Ghostscript now displays multiline and combed text fields filled with
+  {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. It showed them as
+  blank because pikepdf wrote `/Type` and `/Subtype` as strings instead of names.
 - Fixed extracting CCITT fax images that have a palette (an `/Indexed` colour
   space). {meth}`pikepdf.PdfImage.as_pil_image` and
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose

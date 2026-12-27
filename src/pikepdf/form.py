@@ -1259,8 +1259,8 @@ def _create_form_xobject(
     """Convert a content stream into a Form XObject."""
     return pdf.make_stream(
         content.build(),
-        Type='XObject',
-        Subtype='Form',
+        Type=Name.XObject,
+        Subtype=Name.Form,
         FormType=1,
         BBox=bbox,
         Resources=resources,

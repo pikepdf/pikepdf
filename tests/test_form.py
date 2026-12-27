@@ -414,7 +414,10 @@ def test_extended_appearance_generator_multiline_text(dd0293):
     field.value = text
     assert field.value == text
     assert not f._acroform.needs_appearances
-    stream = field._field.obj.AP.N.read_bytes()
+    appearance = field._field.obj.AP.N
+    assert appearance.Type == Name.XObject
+    assert appearance.Subtype == Name.Form
+    stream = appearance.read_bytes()
     assert field._field.default_appearance in stream
     assert b"Manual" in stream
     assert b"nonsense" in stream
