@@ -260,6 +260,10 @@ class SimpleFont(DimensionedFont):
         if isinstance(char, str):
             char = self.encode(char)
         if isinstance(char, (bytes, bytearray, memoryview)):
+            if len(char) == 0:
+                # encode() skips characters with no mapping in the encoding,
+                # so such a character contributes no width, as in text_width().
+                return Decimal(0)
             # Simple fonts always use single-byte encodings, so this is safe
             char = int(char[0])
         width = self._widths_entry(char)
