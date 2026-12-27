@@ -50,6 +50,16 @@ the architecture notes on thread safety.
   fields whose font has a `/Leading`. pikepdf used that number as points, but it
   is in glyph space (ISO 32000-2, 9.8.1), so lines were drawn too far apart or
   outside the field. The line spacing is now never smaller than the font size.
+- Fixed {meth}`pikepdf.JobBuilder.normalize_content`, which always raised
+  {class}`pikepdf.JobUsageError`.
+- Fixed {meth}`pikepdf.JobBuilder.set` for `compress_streams`,
+  `keep_files_open` and `normalize_content`, which qpdf takes as `y` or `n`.
+  `False` was ignored, so `set(compress_streams=False)` still compressed
+  streams, and `True` raised {class}`pikepdf.JobUsageError`.
+  `remove_unreferenced_resources`, which qpdf takes as `auto`, `yes` or `no`,
+  had the same problem with `False` and `True`. `int`, `float` and path-like
+  values, as in `set(compression_level=9)`, are now converted to strings, as
+  documented, instead of raising an error.
 
 ## v10.19.0
 

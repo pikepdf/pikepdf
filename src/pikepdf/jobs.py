@@ -203,6 +203,9 @@ ALL_JSON_KEYS = frozenset(_KEY_MAP.values()) | _ENCRYPT_KEYS | _BLOCK_KEYS
 # qpdf's flag-style options take an empty string to enable them.
 _ENABLE = ''
 
+# Options that qpdf takes as "y" or "n" instead of an empty string.
+_YN_OPTIONS = frozenset({'compress_streams', 'keep_files_open', 'normalize_content'})
+
 
 def _path(p: Any) -> str:
     """Coerce a path-like to the str form qpdf job JSON expects."""
@@ -546,7 +549,7 @@ class JobBuilder:
 
     def normalize_content(self) -> JobBuilder:
         """Normalize newlines in content streams (for readability/inspection)."""
-        self._spec['normalizeContent'] = _ENABLE
+        self._spec['normalizeContent'] = _yn(True)
         return self
 
     # -- Content removal ----------------------------------------------------
@@ -811,7 +814,11 @@ class JobBuilder:
 
         Keyword names are snake_case Python aliases for qpdf's camelCase job
         keys (e.g. ``no_warn`` -> ``noWarn``). A boolean ``True`` enables a
-        flag (emitted as an empty string); other values are stringified.
+        flag (emitted as an empty string) and ``False`` is ignored. For
+        options that qpdf takes as ``y`` or ``n`` (``compress_streams``,
+        ``keep_files_open`` and ``normalize_content``), a boolean is converted
+        to ``y`` or ``n``; for ``remove_unreferenced_resources``, to ``yes`` or
+        ``no``. ``int``, ``float`` and path-like values are converted to strings.
 
         Args:
             **kwargs: Option names and values.
@@ -824,10 +831,15 @@ class JobBuilder:
                 json_key = _KEY_MAP[name]
             except KeyError:
                 raise ValueError(f"Unknown job option: {name!r}") from None
-            if value is True:
-                self._spec[json_key] = _ENABLE
-            elif value is False:
-                continue
+            if isinstance(value, bool):
+                if name in _YN_OPTIONS:
+                    self._spec[json_key] = _yn(value)
+                elif name == 'remove_unreferenced_resources':
+                    self._spec[json_key] = 'yes' if value else 'no'
+                elif value:
+                    self._spec[json_key] = _ENABLE
+            elif isinstance(value, int | float | os.PathLike):
+                self._spec[json_key] = _path(value)
             else:
                 self._spec[json_key] = value
         return self
