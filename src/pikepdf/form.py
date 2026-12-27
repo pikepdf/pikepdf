@@ -1101,10 +1101,15 @@ class _DaInfo:
         # size. Using the font size as the line spacing appears to be what Evince
         # Document Viewer is doing, so it seems like a reasonable fallback.
         #
+        # Leading is in glyph space, like the rest of the font descriptor. Many
+        # producers store only the gap between lines in it (33 for Arial), which would
+        # draw the lines on top of each other, so the font size is also the minimum.
+        #
         # We could parse the DA and see if by chance we can extract custom values
         # that may be set for spacing. (I haven't seen examples of this, but it would
         # probably be more correct.)
-        line_spacing = Decimal(font.leading) if font.leading else font_size
+        leading = Decimal(font.convert_width(font.leading, font_size))
+        line_spacing = max(leading, font_size)
         return cls(da, font, font_family, font_size, None, None, line_spacing, matrix)
 
 

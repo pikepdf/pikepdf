@@ -46,6 +46,10 @@ the architecture notes on thread safety.
 - Fixed {attr}`pikepdf.JavaScriptAction.javascript` for a script stored in a
   stream, which ISO 32000-2 (Table 221) allows. It returned
   `pikepdf.Stream(...)` text instead of the script.
+- Fixed {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` for multiline
+  fields whose font has a `/Leading`. pikepdf used that number as points, but it
+  is in glyph space (ISO 32000-2, 9.8.1), so lines were drawn too far apart or
+  outside the field. The line spacing is now never smaller than the font size.
 
 ## v10.19.0
 
