@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from typing import cast
 
 from packaging.version import Version
 
@@ -90,7 +91,7 @@ def _direct_copy(obj: pikepdf.Object) -> pikepdf.Object:
     """
     obj = pikepdf.unbox(obj)
     if not isinstance(obj, pikepdf.Object):
-        return obj
+        return cast(pikepdf.Object, obj)
     if isinstance(obj, pikepdf.Dictionary) and not isinstance(obj, pikepdf.Stream):
         return pikepdf.Dictionary(
             {key: _direct_copy(value) for key, value in obj.items()}

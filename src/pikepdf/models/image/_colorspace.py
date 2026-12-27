@@ -263,14 +263,11 @@ def palette(pim: PdfImageBase) -> PaletteData | None:
 
 def iccstream(pim: PdfImage) -> Object:
     """Locate the ICC profile stream within an ICCBased colorspace."""
-    stream: Object
     if pim.colorspace == '/ICCBased':
         if not pim.indexed:
-            stream = pim._colorspaces[1]
-            return stream
+            return cast(Object, pim._colorspaces[1])
         assert isinstance(pim._colorspaces[1], list)
-        stream = pim._colorspaces[1][1]
-        return stream
+        return cast(Object, pim._colorspaces[1][1])
     raise NotImplementedError("Don't know how to find ICC stream for image")
 
 

@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable
 from functools import cached_property, partial
 from io import BytesIO
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol, TypeVar, cast
 
 from fontTools.cffLib import (
     CFFFontSet,
@@ -234,8 +234,11 @@ class TrueTypeProgram:
     def _cmap(self, platform: int, encoding: int) -> dict[int, str]:
         for table in self._cmaps:
             if (table.platformID, table.platEncID) == (platform, encoding):
-                return _guard(
-                    "cannot read cmap subtable", partial(getattr, table, 'cmap')
+                return cast(
+                    dict[int, str],
+                    _guard(
+                        "cannot read cmap subtable", partial(getattr, table, 'cmap')
+                    ),
                 )
         return {}
 

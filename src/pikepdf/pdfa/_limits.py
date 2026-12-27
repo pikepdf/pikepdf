@@ -148,7 +148,7 @@ class LimitChecker:
         value = pikepdf.unbox(value)
         kind = type(value)
         # unbox() hands back a native scalar where value was a PDF number
-        if kind is int or kind is Decimal or kind is bool:  # type: ignore[comparison-overlap]
+        if kind is int or kind is Decimal or kind is bool:
             problem = self.scalar(value)
             if problem is not None:
                 found.append(problem)
