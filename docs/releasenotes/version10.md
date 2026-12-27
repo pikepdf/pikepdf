@@ -60,6 +60,12 @@ the architecture notes on thread safety.
   had the same problem with `False` and `True`. `int`, `float` and path-like
   values, as in `set(compression_level=9)`, are now converted to strings, as
   documented, instead of raising an error.
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` for a font whose `/Differences`
+  name the Symbol glyphs `/phi`, `/phi1`, `/product` or `/summation`. `/phi` and
+  `/phi1` were swapped, so φ was written with the code of ϕ. `/product` and
+  `/summation` were read as the letters Π and Σ, so Σ could be written with the
+  code of ∑, and ∏ and ∑ were dropped with a warning. All four now follow the
+  Adobe Glyph List.
 
 ## v10.19.0
 
