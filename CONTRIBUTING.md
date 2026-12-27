@@ -116,7 +116,7 @@ C++.
 
 ## Documentation
 
-Documentation is built with Sphinx:
+Documentation is built with Sphinx, and needs Python 3.13 or newer:
 
 ```bash
 uv pip install -e . --group docs

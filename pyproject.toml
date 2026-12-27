@@ -331,3 +331,8 @@ test = [
   "python-dateutil>=2.8.1",
   "python-xmp-toolkit>=2.0.1,<2.1.0; os_name != 'nt' and platform_machine == 'x86_64'",
 ]
+
+# Sphinx releases for older Python versions do not allow docutils 0.23, which
+# has security fixes.
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.13" }

@@ -11,6 +11,9 @@ on:
 jobs:
   prek:
     runs-on: ubuntu-latest
+    env:
+      # Check against the oldest Python we support, not .python-version
+      UV_PYTHON: "3.11"
     steps:
       - uses: actions/checkout@v6
 
