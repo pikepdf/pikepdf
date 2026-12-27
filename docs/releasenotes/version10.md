@@ -28,6 +28,11 @@ the architecture notes on thread safety.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
+- Fixed extracting CCITT fax images that have a palette (an `/Indexed` colour
+  space). {meth}`pikepdf.PdfImage.as_pil_image` and
+  {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
+  palette lists white first came out as a negative, and one with other colours
+  came out black and white.
 
 ## v10.19.1
 
