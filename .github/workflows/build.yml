@@ -11,6 +11,13 @@ on:
 
 # For musllinux support, see note in pyproject.toml
 
+# Runners are scarce, macOS ones especially, so don't build outdated commits. A
+# new push cancels the run in progress, except on main, where that run finishes
+# and only the newest waiting run is kept.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   wheels_linux:
     name: ${{ matrix.id }}
