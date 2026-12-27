@@ -287,6 +287,12 @@ def test_javascript_action_text_stream(data):
         assert action.javascript == "app.alert('café')"
 
 
+def test_javascript_action_missing_js():
+    action = Action.from_dictionary(Dictionary(S=Name.JavaScript))
+    assert isinstance(action, JavaScriptAction)
+    assert action.javascript is None
+
+
 def test_action_next_chain_single_dict():
     inner = Dictionary(S=Name.URI, URI=String('https://example.com'))
     obj = Dictionary(S=Name.GoTo, Next=inner)
