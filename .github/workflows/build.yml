@@ -21,7 +21,7 @@ concurrency:
 jobs:
   wheels_linux:
     name: ${{ matrix.id }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       CIBW_BUILD: "${{ matrix.build }}"
       QPDF_CACHE_DIR: /host${{ github.workspace }}/.qpdf-cache
@@ -50,7 +50,7 @@ jobs:
           - { id: cp315t-manylinux_x86_64, build: cp315t-manylinux_x86_64, image: manylinux_x86_64 }
           - { id: musllinux_x86_64, build: "*-musllinux_x86_64", image: musllinux_x86_64 }
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # qpdf is compiled inside the cibuildwheel container by
       # posix-build-wheel-deps.bash. Cache the result per image, so that once
@@ -68,7 +68,7 @@ jobs:
           key: qpdf-${{ matrix.image }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash', 'build-scripts/qpdf.sha256') }}
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2.1
+        uses: pypa/cibuildwheel@v4.4.0
 
       - name: Save qpdf build to cache
         if: ${{ !cancelled() && steps.qpdf-cache.outputs.cache-hit != 'true' && hashFiles('.qpdf-cache/*.tar.gz') != '' }}
@@ -97,7 +97,7 @@ jobs:
 
   wheels_linux_arm:
     name: ${{ matrix.platform }}
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     env:
       CIBW_BUILD: "*-${{ matrix.platform }}"
       QPDF_CACHE_DIR: /host${{ github.workspace }}/.qpdf-cache
@@ -105,7 +105,7 @@ jobs:
       matrix:
         platform: [manylinux_aarch64, musllinux_aarch64]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # See the qpdf cache notes in wheels_linux.
       - name: Restore cached qpdf build
@@ -116,7 +116,7 @@ jobs:
           key: qpdf-${{ matrix.platform }}-${{ hashFiles('pyproject.toml', '.github/workflows/build.yml', 'build-scripts/posix-*.bash', 'build-scripts/qpdf.sha256') }}
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2.1
+        uses: pypa/cibuildwheel@v4.4.0
 
       - name: Save qpdf build to cache
         if: ${{ !cancelled() && steps.qpdf-cache.outputs.cache-hit != 'true' && hashFiles('.qpdf-cache/*.tar.gz') != '' }}
@@ -157,7 +157,7 @@ jobs:
             os_arch: macos-arm64
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -167,7 +167,7 @@ jobs:
           curl -LsSf https://astral.sh/uv/install.sh | sh
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2.1
+        uses: pypa/cibuildwheel@v4.4.0
 
       - name: Audit abi3 wheels
         shell: bash
@@ -199,9 +199,9 @@ jobs:
             platform: win_arm64
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         name: Install Python
         with:
           python-version: "3.11"
@@ -223,7 +223,7 @@ jobs:
           powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v4.2.1
+        uses: pypa/cibuildwheel@v4.4.0
 
       - name: Audit abi3 wheels
         shell: bash
@@ -243,14 +243,14 @@ jobs:
 
   sdist:
     name: source distribution
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     env:
       # Fail rather than quietly leave out the built-in JBIG2 decoder
       SKBUILD_CMAKE_DEFINE: PIKEPDF_RUST=ON
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         name: Install Python
         with:
           python-version: "3.11"
@@ -332,7 +332,7 @@ jobs:
           rm cpp_coverage_all.info
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
@@ -350,11 +350,11 @@ jobs:
     # prerequisite of stage_artifacts, so a docs failure does not block staging
     # a release draft; it still fails the check on the commit or PR.
     name: documentation
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         name: Install Python
         with:
           python-version: "3.13" # Same as .readthedocs.yaml
@@ -414,11 +414,11 @@ jobs:
       matrix:
         include:
           - platform: manylinux_x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - platform: manylinux_aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
         with:
@@ -431,12 +431,14 @@ jobs:
 
       - name: Install debug Python 3.14
         run: |
-          sudo add-apt-repository -y ppa:deadsnakes/ppa
           sudo apt-get update
           sudo apt-get install -y \
             python3.14-dbg \
             python3.14-venv \
             python3.14-dev
+          # Ubuntu's Python refuses system-wide pip installs (PEP 668)
+          python3.14-dbg -m venv "$RUNNER_TEMP/dbg"
+          echo "DBG_PYTHON=$RUNNER_TEMP/dbg/bin/python" >> "$GITHUB_ENV"
 
       - name: Locate abi3 wheel
         run: |
@@ -455,11 +457,12 @@ jobs:
         # nanobind metaclass assertion if it has regressed.
         run: |
           set -euo pipefail
-          python3.14-dbg -VV
-          python3.14-dbg -m pip install --upgrade pip
-          python3.14-dbg -m pip install --no-deps "$ABI3_WHEEL" packaging
-          python3.14-dbg -c "import pikepdf._core; print('pikepdf._core import OK')"
-          python3.14-dbg -c "import pikepdf; print('pikepdf', pikepdf.__version__, 'import OK')"
+          "$DBG_PYTHON" -VV
+          "$DBG_PYTHON" -c "import sys; sys.gettotalrefcount"  # debug build?
+          "$DBG_PYTHON" -m pip install --upgrade pip
+          "$DBG_PYTHON" -m pip install --no-deps "$ABI3_WHEEL" packaging
+          "$DBG_PYTHON" -c "import pikepdf._core; print('pikepdf._core import OK')"
+          "$DBG_PYTHON" -c "import pikepdf; print('pikepdf', pikepdf.__version__, 'import OK')"
 
       - name: Run abi3 smoke test subset with debug Python
         # Pillow/lxml/numpy don't publish cp314d-tagged wheels and building
@@ -479,8 +482,8 @@ jobs:
         # cp314d wheel); they cover no C extension surface, so skip them.
         run: |
           set -euo pipefail
-          python3.14-dbg -m pip install pytest pytest-xdist pytest-timeout hypothesis
-          python3.14-dbg -m pytest -nauto --timeout=300 -m abi3_smoke \
+          "$DBG_PYTHON" -m pip install pytest pytest-xdist pytest-timeout hypothesis
+          "$DBG_PYTHON" -m pytest -nauto --timeout=300 -m abi3_smoke \
             --ignore=tests/test_canvas.py \
             --ignore=tests/test_image_access.py \
             --ignore=tests/test_metadata.py \
@@ -496,7 +499,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
         with:
