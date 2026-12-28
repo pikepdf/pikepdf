@@ -167,7 +167,7 @@ the architecture notes on thread safety.
   JPEG 2000 that actually held EPS was opened by Pillow's EPS plugin, which
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
-  PNG or PBM.
+  PNG or PBM. Thanks @AliAAlMousa for the report.
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
