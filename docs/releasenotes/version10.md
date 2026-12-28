@@ -37,6 +37,9 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
+- Fixed setting {attr}`pikepdf.OutlineItem.destination` or
+  {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
+  file, so the bookmark still led to the same place.
 
 ## v10.19.1
 
