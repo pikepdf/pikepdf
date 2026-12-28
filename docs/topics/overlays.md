@@ -60,3 +60,40 @@ that ensures the transformation matrix is first reset, since this behavior
 aligns with user expectations. This adds a `q/Q` pair to (push/pop graphics
 stack) to existing content streams. To disable this (usually desired) behavior
 use `push_stack=False`.
+
+## Overlaying pages as toggleable layers
+
+A PDF viewer with a Layers panel can show or hide overlays individually.
+Put each overlay in its own optional content group (OCG), then register the
+groups and their display order in the document catalog.
+
+This example overlays the first pages of two PDFs on a new letter-sized page.
+It uses the page graphics from each source. If the top page paints an opaque
+background, that background covers the layer below until the top layer is
+turned off.
+
+```python
+from pikepdf import Array, Dictionary, Name, Pdf, String
+
+with Pdf.new() as result:
+    page = result.add_blank_page(page_size=(612, 792))
+    layers = Array()
+    for path, label in [("base.pdf", "Base"), ("overlay.pdf", "Overlay")]:
+        layer = result.make_indirect(Dictionary(Type=Name.OCG, Name=String(label)))
+        with Pdf.open(path) as source:
+            resource = page.add_overlay(source.pages[0])
+            page.Resources.XObject[resource].OC = layer
+        layers.append(layer)
+
+    result.Root.OCProperties = Dictionary(
+        OCGs=layers,
+        D=Dictionary(BaseState=Name.ON, Order=layers),
+    )
+    result.Root.PageMode = Name.UseOC
+    result.save("layered.pdf", min_version="1.5")
+```
+
+Both layers start visible. Open the Layers panel to toggle **Base** and
+**Overlay** independently. This pattern is for source pages without existing
+layers. For copying whole pages with their original layers, see
+{ref}`mergepdf`.
