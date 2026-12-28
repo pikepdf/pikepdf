@@ -37,6 +37,9 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
+- Fixed extraction of images with a 16-bit grayscale soft mask or a masked
+  16-bit grayscale base image. Intermediate levels of opacity and gray were
+  clipped to fully opaque or white.
 
 ## v10.19.1
 
