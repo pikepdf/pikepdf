@@ -16,6 +16,11 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## Unreleased
+
+- When {meth}`pikepdf.Pdf.add_pages_from` copies a page more than once, named
+  destinations in links now lead to the first copy, matching bookmarks.
+
 ## v10.20.0
 
 - pikepdf now has a built-in decoder for JBIG2 images, based on

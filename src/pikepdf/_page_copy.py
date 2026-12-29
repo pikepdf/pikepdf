@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from pikepdf import NameTree, Page, Pdf
+    from pikepdf import NameTree, Pdf
 
 from pikepdf._core import _action_chain
 from pikepdf._layer_copy import migrate_layers
@@ -160,16 +160,11 @@ def _rewrite_ref(ref: _DestRef, final: str) -> None:
 
 
 def _migrate_named_destinations(
-    dest: Pdf, src: Pdf, src_pages: list[Page], start: int
+    dest: Pdf,
+    src: Pdf,
+    refs: list[_DestRef],
+    page_map: dict[tuple[int, int], Object],
 ) -> tuple[int, dict[str, str], list[str]]:
-    page_map = {
-        src_pages[i].obj.objgen: dest.pages[start + i].obj
-        for i in range(len(src_pages))
-    }
-    refs: list[_DestRef] = []
-    for offset in range(len(src_pages)):
-        refs.extend(_collect_named_dest_refs(dest.pages[start + offset].obj))
-
     added = 0
     renamed: dict[str, str] = {}
     dropped: list[str] = []
@@ -292,18 +287,23 @@ def copy_pages(
             if fqn_pages.get(name, set()) - selected:
                 partial.append(name)
 
+    # Named destinations and outlines should both reach the first copy of
+    # a repeated page. Collect links from every copy, including later ones.
+    page_map: dict[tuple[int, int], Object] = {}
+    refs: list[_DestRef] = []
+    for offset, sp in enumerate(src_pages):
+        page_obj = dest.pages[start + offset].obj
+        page_map.setdefault(sp.obj.objgen, page_obj)
+        refs.extend(_collect_named_dest_refs(page_obj))
+
     named_added, renamed_dests, dropped_dests = _migrate_named_destinations(
-        dest, src, src_pages, start
+        dest, src, refs, page_map
     )
 
     layers_added = migrate_layers(dest, src, src_pages) if layers == 'preserve' else 0
 
     outline_items_added = outline_items_dropped = 0
     if outlines == 'preserve':
-        # A page copied more than once is reached at its first copy
-        page_map: dict[tuple[int, int], Object] = {}
-        for offset, sp in enumerate(src_pages):
-            page_map.setdefault(sp.obj.objgen, dest.pages[start + offset].obj)
         outline_items_added, outline_items_dropped = migrate_outlines(
             dest, src, page_map
         )
