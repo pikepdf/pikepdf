@@ -423,6 +423,74 @@ static std::vector<QPDFObjectHandle> collect_reachable(
     return found;
 }
 
+// The dictionaries and streams of a document that have any of `keys`, each
+// once, whether they are indirect objects or nested directly in another object.
+// This includes objects that nothing refers to. A stream is reported itself,
+// not its dictionary.
+static std::vector<QPDFObjectHandle> collect_holders(
+    QPDF &q, std::vector<std::string> const &keys)
+{
+    std::vector<QPDFObjectHandle> found;
+    auto pending = q.getAllObjects();
+    pending.push_back(q.getTrailer());
+    std::reverse(pending.begin(), pending.end());
+    ObjectSet seen;
+
+    // An indirect child is in the list of all objects already
+    auto enter = [&pending](QPDFObjectHandle const &child) {
+        if (!child.isIndirect())
+            pending.push_back(child);
+    };
+    while (!pending.empty()) {
+        auto node = pending.back();
+        pending.pop_back();
+        if (node.isArray()) {
+            if (seen.add(node)) {
+                for (auto const &item : node.aitems())
+                    enter(item);
+            }
+            continue;
+        }
+        if (!(node.isDictionary() || node.isStream()) || !seen.add(node))
+            continue;
+        auto dict = node.isStream() ? node.getDict() : node;
+        if (std::any_of(keys.begin(), keys.end(), [&dict](auto const &key) {
+                return dict.hasKey(key);
+            }))
+            found.push_back(node);
+        for (auto const &[key, value] : dict.ditems())
+            enter(value);
+    }
+    return found;
+}
+
+// The dictionaries and streams that a lenient viewer might take for actions,
+// given the value of an action slot: those reached through /Next and through
+// arrays, however they are nested, whether or not they have the entries that
+// an action requires. Each appears once.
+static std::vector<QPDFObjectHandle> collect_possible_actions(QPDFObjectHandle value)
+{
+    std::vector<QPDFObjectHandle> found;
+    std::vector<QPDFObjectHandle> pending{value};
+    ObjectSet seen;
+
+    while (!pending.empty()) {
+        auto node = pending.back();
+        pending.pop_back();
+        if (node.isArray()) {
+            if (seen.add(node)) {
+                for (int i = node.getArrayNItems() - 1; i >= 0; --i)
+                    pending.push_back(node.getArrayItem(i));
+            }
+        } else if ((node.isDictionary() || node.isStream()) && seen.add(node)) {
+            found.push_back(node);
+            auto dict = node.isStream() ? node.getDict() : node;
+            pending.push_back(dict.getKey("/Next"));
+        }
+    }
+    return found;
+}
+
 static py::list as_python_list(std::vector<QPDFObjectHandle> const &objects)
 {
     py::list result;
@@ -505,6 +573,14 @@ void init_traversal(py::module_ &m)
         .def("_action_chain",
             [](QPDFObjectHandle action) {
                 return as_python_list(collect_action_chain(action));
+            })
+        .def("_possible_actions",
+            [](QPDFObjectHandle value) {
+                return as_python_list(collect_possible_actions(value));
+            })
+        .def("_holders",
+            [](QPDF &q, std::vector<std::string> const &keys) {
+                return as_python_list(collect_holders(q, keys));
             })
         .def("_reachable_objects", [](QPDF &q, py::iterable roots) {
             // The roots are objects of q, which is the Pdf that is locked

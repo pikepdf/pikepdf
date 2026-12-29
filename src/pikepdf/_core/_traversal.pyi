@@ -9,11 +9,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from enum import IntFlag
 
 from pikepdf._core._object import Object, ObjectHelper
-from pikepdf._core._object_construct import Dictionary
+from pikepdf._core._object_construct import Dictionary, Stream
 from pikepdf._core._page import Page
 from pikepdf._core._qpdf import Pdf
 
@@ -124,6 +124,23 @@ def _action_chain(action: Object, /) -> list[Dictionary]:
     /Next holds one action or an array of them. Actions are returned in the
     order a viewer would first reach them. Anything that is not a dictionary
     is skipped.
+    """
+
+def _possible_actions(value: Object, /) -> list[Dictionary | Stream]:
+    """Return what a lenient viewer might take for actions in an action slot.
+
+    These are the dictionaries and streams reached from *value* through /Next
+    and through arrays, however nested, each once. They need not have the
+    entries that an action requires.
+    """
+
+def _holders(pdf: Pdf, keys: Sequence[str], /) -> list[Dictionary | Stream]:
+    """Return each dictionary and stream in *pdf* that has any of *keys*.
+
+    Finds direct objects nested in other objects, which
+    :attr:`pikepdf.Pdf.objects` does not list, as well as indirect objects,
+    including those that nothing refers to. The result is complete when this
+    returns, so the caller may change the document while iterating over it.
     """
 
 def _reachable_objects(pdf: Pdf, roots: Iterable[Object], /) -> list[Object]:

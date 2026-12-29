@@ -1041,6 +1041,171 @@ def test_malformed_acroform_fields_tolerated(pal):
     remove_javascript(pal)
 
 
+# --- places a viewer looks that the specification does not define ---------
+
+
+def _stream_dict(pdf, **entries):
+    """A stream standing where a dictionary belongs."""
+    stream = pdf.make_stream(b'')
+    for key, value in entries.items():
+        stream[Name('/' + key)] = value
+    return stream
+
+
+def _slot_unlisted_field(pdf, action):
+    field = _field(pdf, 'f', action)
+    pdf.pages[0].obj.Annots = Array([_widget(pdf, field)])
+    pdf.Root.AcroForm = Dictionary(Fields=Array([]))
+
+
+def _slot_unlisted_parent_of_listed_field(pdf, action):
+    parent = _field(pdf, 'p', action)
+    child = pdf.make_indirect(Dictionary(T=String('c'), Parent=parent))
+    pdf.Root.AcroForm = Dictionary(Fields=Array([child]))
+
+
+def _slot_aa_is_stream(pdf, action):
+    widget = _widget(pdf, Dictionary(), AA=_stream_dict(pdf, K=action))
+    pdf.pages[0].obj.Annots = Array([widget])
+
+
+def _slot_annotation_is_stream(pdf, action):
+    pdf.pages[0].obj.Annots = Array([_stream_dict(pdf, Subtype=Name.Link, A=action)])
+
+
+def _slot_page_tree_node_aa(pdf, action):
+    pdf.Root.Pages.AA = Dictionary(O=action)
+
+
+def _slot_page_tree_node_annots(pdf, action):
+    pdf.Root.Pages.Annots = Array([Dictionary(Subtype=Name.Link, A=action)])
+
+
+def _slot_catalog_parent(pdf, action):
+    pdf.Root.Parent = Dictionary(AA=Dictionary(WC=action))
+
+
+def _slot_page_a(pdf, action):
+    pdf.pages[0].obj.A = action
+
+
+def _slot_array_in_a(pdf, action):
+    pdf.pages[0].obj.Annots = Array(
+        [Dictionary(Subtype=Name.Link, A=Array([Array([action])]))]
+    )
+
+
+def _slot_array_in_aa_event(pdf, action):
+    pdf.pages[0].obj.AA = Dictionary(O=Array([action]))
+
+
+def _slot_next_of_untyped_action(pdf, action):
+    pdf.pages[0].obj.AA = Dictionary(O=Dictionary(Next=Dictionary(Next=action)))
+
+
+def _slot_next_of_open_action(pdf, action):
+    pdf.Root.OpenAction = Dictionary(Next=Array([action]))
+
+
+def _slot_link_pa(pdf, action):
+    pdf.pages[0].obj.Annots = Array([Dictionary(Subtype=Name.Link, PA=action)])
+
+
+_UNUSUAL_SLOTS = [
+    _slot_unlisted_field,
+    _slot_unlisted_parent_of_listed_field,
+    _slot_aa_is_stream,
+    _slot_annotation_is_stream,
+    _slot_page_tree_node_aa,
+    _slot_page_tree_node_annots,
+    _slot_catalog_parent,
+    _slot_page_a,
+    _slot_array_in_a,
+    _slot_array_in_aa_event,
+    _slot_next_of_untyped_action,
+    _slot_next_of_open_action,
+    _slot_link_pa,
+]
+
+
+@pytest.mark.parametrize('install', _UNUSUAL_SLOTS)
+@pytest.mark.parametrize(
+    'remove, entries',
+    [
+        (remove_javascript, dict(S=Name.JavaScript, JS='MARKER')),
+        (remove_javascript, dict(S=Name.Rendition, JS='MARKER')),
+        (remove_external_access, dict(S=Name.URI, URI='MARKER')),
+        (remove_multimedia, dict(S=Name.Movie, T='MARKER')),
+    ],
+    ids=['javascript', 'rendition-js', 'uri', 'movie'],
+)
+def test_action_in_unusual_slot_removed(pal, install, remove, entries):
+    def survives():
+        bio = BytesIO()
+        pal.save(
+            bio,
+            object_stream_mode=pikepdf.ObjectStreamMode.disable,
+        )
+        return b'MARKER' in bio.getvalue()
+
+    install(pal, pal.make_indirect(Dictionary(**entries)))
+    assert survives()
+    remove(pal)
+    assert not survives()
+
+
+@pytest.mark.parametrize('install', _UNUSUAL_SLOTS)
+def test_untargeted_action_in_unusual_slot_kept(pal, install):
+    install(pal, pal.make_indirect(Dictionary(S=Name.GoTo, D=String('MARKER'))))
+    before = BytesIO()
+    pal.save(before, static_id=True)
+    remove_javascript(pal)
+    remove_external_access(pal)
+    remove_multimedia(pal)
+    after = BytesIO()
+    pal.save(after, static_id=True)
+    assert after.getvalue() == before.getvalue()
+
+
+def test_structure_attributes_are_not_actions(pal):
+    # /A of a structure element holds attributes, often in an array.
+    layout = Dictionary(O=Name.Layout, Placement=Name.Block)
+    elem = Dictionary(S=Name.P, A=Array([layout, 0]))
+    pal.Root.StructTreeRoot = Dictionary(
+        K=Array([elem, Dictionary(S=Name.P, A=layout)])
+    )
+    Sanitizer().remove_javascript().remove_external_access().remove_multimedia().apply(
+        pal
+    )
+    kids = pal.Root.StructTreeRoot.K
+    assert kids[0].A[0].O == Name.Layout
+    assert kids[1].A.Placement == Name.Block
+
+
+def test_names_as_stream(pal):
+    tree = Dictionary(Names=Array([String('x'), _js_action(pal)]))
+    pal.Root.Names = _stream_dict(pal, JavaScript=tree, Renditions=Dictionary())
+    remove_javascript(pal)
+    remove_multimedia(pal)
+    assert Name.JavaScript not in pal.Root.Names
+    assert Name.Renditions not in pal.Root.Names
+
+
+def test_defangs_media_annotation_on_page_tree_node(pal):
+    annot = Dictionary(Subtype=Name.Movie, Movie=Dictionary(F=String('m.avi')))
+    pal.Root.Pages.Annots = Array([annot])
+    remove_multimedia(pal)
+    assert Name.Movie not in pal.Root.Pages.Annots[0]
+
+
+def test_untyped_action_cycle_terminates(pal):
+    action = pal.make_indirect(Dictionary())
+    action.Next = Array([action])
+    pal.pages[0].obj.AA = Dictionary(O=action)
+    remove_javascript(pal)
+    assert Name.O in pal.pages[0].obj.AA
+
+
 # --- remove_attachments --------------------------------------------------
 
 
@@ -1122,6 +1287,157 @@ def test_attachments_idempotent(pdf_with_attachments):
 def test_attachments_noop_on_clean_pdf(pal):
     remove_attachments(pal)
     assert len(pal.attachments) == 0
+
+
+PAYLOAD = b'payload that must not survive'
+
+
+def _embedded_spec(pdf, **kwargs):
+    """An indirect file specification that embeds PAYLOAD."""
+    stream = pdf.make_stream(PAYLOAD, Type=Name.EmbeddedFile)
+    return pdf.make_indirect(
+        Dictionary(
+            Type=Name.Filespec, F=String('a.bin'), EF=Dictionary(F=stream), **kwargs
+        )
+    )
+
+
+def _payload_survives(pdf):
+    """Whether the payload is still in the file after saving it."""
+    bio = BytesIO()
+    pdf.save(bio)
+    bio.seek(0)
+    with Pdf.open(bio) as out:
+        return any(
+            isinstance(obj, pikepdf.Stream) and obj.read_bytes() == PAYLOAD
+            for obj in out.objects
+        )
+
+
+def _af_direct_annotation(pdf, spec):
+    pdf.pages[0].obj.Annots = Array(
+        [Dictionary(Type=Name.Annot, Subtype=Name.Text, AF=Array([spec]))]
+    )
+
+
+def _af_direct_structure_element(pdf, spec):
+    pdf.Root.StructTreeRoot = Dictionary(
+        K=Array([Dictionary(S=Name.Sect, K=Dictionary(S=Name.P, AF=Array([spec])))])
+    )
+
+
+def _property_list(value, *, indirect=False):
+    def install(pdf, spec):
+        entry = value(spec)
+        if indirect:
+            entry = pdf.make_indirect(entry)
+        pdf.pages[0].obj.Resources = Dictionary(Properties=Dictionary(MF1=entry))
+
+    return install
+
+
+def _af_related_files_only(pdf, spec):
+    related = Array([String('b.bin'), spec.EF.F])
+    pdf.Root.AF = Array(
+        [Dictionary(Type=Name.Filespec, F=String('a'), RF=Dictionary(F=related))]
+    )
+
+
+def _file_attachment_behind_popup(pdf, spec):
+    parent = pdf.make_indirect(
+        Dictionary(Type=Name.Annot, Subtype=Name.FileAttachment, FS=spec)
+    )
+    pdf.pages[0].obj.Annots = Array(
+        [Dictionary(Type=Name.Annot, Subtype=Name.Popup, Parent=parent)]
+    )
+
+
+def _file_attachment_on_page_tree_node(pdf, spec):
+    pdf.Root.Pages.Annots = Array(
+        [Dictionary(Type=Name.Annot, Subtype=Name.FileAttachment, FS=spec)]
+    )
+
+
+def _names_dictionary_is_stream(pdf, spec):
+    names = pdf.make_stream(b'')
+    names.EmbeddedFiles = Dictionary(Names=Array([String('a.bin'), spec]))
+    pdf.Root.Names = names
+
+
+@pytest.mark.parametrize(
+    'install',
+    [
+        pytest.param(_af_direct_annotation, id='direct-annotation'),
+        pytest.param(_af_direct_structure_element, id='direct-structure-element'),
+        pytest.param(
+            _property_list(lambda spec: Dictionary(AF=Array([spec]))), id='property-af'
+        ),
+        pytest.param(
+            _property_list(lambda spec: Dictionary(MCAF=Array([spec]))),
+            id='property-mcaf',
+        ),
+        pytest.param(
+            _property_list(lambda spec: Dictionary(MCAF=Array([spec])), indirect=True),
+            id='property-mcaf-indirect',
+        ),
+        pytest.param(
+            _property_list(lambda spec: Array([spec])), id='property-bare-array'
+        ),
+        pytest.param(_property_list(lambda spec: spec), id='property-bare-filespec'),
+        pytest.param(_af_related_files_only, id='related-files-only'),
+        pytest.param(_file_attachment_behind_popup, id='popup-parent'),
+        pytest.param(_file_attachment_on_page_tree_node, id='page-tree-node'),
+        pytest.param(_names_dictionary_is_stream, id='names-is-stream'),
+    ],
+)
+def test_embedded_file_does_not_survive(pal, install):
+    install(pal, _embedded_spec(pal))
+    assert _payload_survives(pal)
+    remove_attachments(pal)
+    assert not _payload_survives(pal)
+
+
+def test_property_list_name_still_resolves(pal):
+    # The content stream refers to the property list by name, so the name must
+    # not be left dangling.
+    spec = _embedded_spec(pal)
+    other = Dictionary(Type=Name.OCG, Name=String('layer'))
+    pal.pages[0].obj.Resources = Dictionary(
+        Properties=Dictionary(A1=Array([spec]), A2=spec, OC=other)
+    )
+    remove_attachments(pal)
+    properties = pal.pages[0].obj.Resources.Properties
+    assert len(properties.A1) == 0
+    assert len(properties.A2.keys()) == 0
+    assert properties.OC.Name == 'layer'
+
+
+def test_preserves_unrelated_nested_af_key(pal):
+    pal.Root.SomeKey = Dictionary(Deep=Array([Dictionary(AF=String('innocent'))]))
+    remove_attachments(pal)
+    assert pal.Root.SomeKey.Deep[0].AF == 'innocent'
+
+
+def test_attachments_keeps_files_of_actions_and_media(pal):
+    # Not attachments that a viewer lists: other removals cover these.
+    spec = _embedded_spec(pal)
+    launch = Dictionary(
+        Type=Name.Annot, Subtype=Name.Link, A=Dictionary(S=Name.Launch, F=spec)
+    )
+    media = Dictionary(
+        Type=Name.Annot,
+        Subtype=Name.RichMedia,
+        RichMediaContent=Dictionary(
+            Assets=Dictionary(Names=Array([String('a.bin'), spec]))
+        ),
+    )
+    pal.pages[0].obj.Annots = Array([launch, media])
+    remove_attachments(pal)
+    assert _payload_survives(pal)
+    remove_external_access(pal)
+    assert _payload_survives(pal)
+    remove_multimedia(pal)
+    assert not _payload_survives(pal)
 
 
 # --- remove_thumbnails ---------------------------------------------------

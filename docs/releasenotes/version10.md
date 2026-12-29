@@ -16,6 +16,28 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.1
+
+- Security: {func}`pikepdf.sanitize.remove_attachments` kept some embedded
+  files, so a document could still hold them after it was sanitized. It missed
+  `/AF` associated files of objects stored directly inside another object, such
+  as an annotation or structure element that is not an indirect object;
+  associated files of marked content; and FileAttachment annotations that are
+  not listed in the `/Annots` of a page.
+- Security: {func}`pikepdf.sanitize.remove_javascript`,
+  {func}`pikepdf.sanitize.remove_external_access` and
+  {func}`pikepdf.sanitize.remove_multimedia` kept actions stored where the PDF
+  specification does not put them but PDFium or PDF.js still finds them. Examples
+  are a form field that `/AcroForm` does not list, `/Annots` or `/AA` on a page
+  tree node, an array of actions in place of one action, and a stream in place
+  of a dictionary. `remove_external_access` also missed the former URI action
+  that a link annotation can keep in `/PA`.
+- The matching steps of {class}`pikepdf.sanitize.Sanitizer` have the same fixes.
+- Clarified that {func}`pikepdf.sanitize.remove_attachments` concerns the files
+  that PDF viewers present as attached documents. Files embedded for multimedia
+  are removed by {func}`pikepdf.sanitize.remove_multimedia`, and files that
+  actions refer to by {func}`pikepdf.sanitize.remove_external_access`.
+
 ## v10.20.0
 
 - pikepdf now has a built-in decoder for JBIG2 images, based on
