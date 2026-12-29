@@ -25,6 +25,12 @@ the architecture notes on thread safety.
   that jbig2dec partly decoded may now raise
   {class}`pikepdf.DataDecodingError`. To keep using jbig2dec, call
   `pikepdf.jbig2.set_decoder(pikepdf.jbig2.JBIG2Decoder())`.
+- Binary wheels for glibc-based Linux now require glibc 2.28 or newer, the
+  baseline of the `manylinux_2_28` images that build them. Earlier wheels also
+  installed on glibc 2.26 (aarch64) and 2.27 (x86_64). The built-in JBIG2
+  decoder caused this: it links Rust's standard library, which refers to
+  `statx`, added in glibc 2.28. On older systems, pip will try to build pikepdf
+  from source.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
