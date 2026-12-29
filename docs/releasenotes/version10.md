@@ -16,6 +16,16 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.1
+
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` for a font whose `/Differences`
+  array gives a code to another glyph. A character not in the array fell back to
+  its code in the base encoding (or its ASCII code) even when that code now draws
+  a different glyph, so with `/Differences [128 /eacute]` over
+  `/WinAnsiEncoding`, the Euro sign was written as code 128 and drawn as "é",
+  also when filling form fields. Such a character is now skipped with a warning,
+  like other characters the font cannot encode.
+
 ## v10.20.0
 
 - pikepdf now has a built-in decoder for JBIG2 images, based on
