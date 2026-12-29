@@ -37,6 +37,14 @@ the architecture notes on thread safety.
   that PDF viewers present as attached documents. Files embedded for multimedia
   are removed by {func}`pikepdf.sanitize.remove_multimedia`, and files that
   actions refer to by {func}`pikepdf.sanitize.remove_external_access`.
+- Security: fixed a use-after-free of a {class}`pikepdf.Pdf` that was destroyed
+  while its {attr}`pikepdf.Pdf.attachments`, its {attr}`pikepdf.Pdf.acroform`, or
+  a {class}`pikepdf.AcroForm`, {class}`pikepdf.NameTree` or
+  {class}`pikepdf.NumberTree` made from it was still in use, as in
+  `pikepdf.open(...).attachments.keys()`. This usually crashed the interpreter,
+  and the memory that was misused could hold data from a PDF. These objects now
+  keep their `Pdf` alive. Programs that keep the `Pdf` in a variable or a `with`
+  block for as long as they use these objects were not affected.
 
 ## v10.20.0
 
