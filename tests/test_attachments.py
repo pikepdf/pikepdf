@@ -187,6 +187,9 @@ def test_attachments_mapping_protocol(pal):
     assert repr(pal.attachments) == "<pikepdf._core.Attachments: ['a.txt', 'b.txt']>"
     assert pal.attachments.get('nope') is None
     assert pal.attachments.get('nope', 42) == 42
+    assert pal.attachments.pop('nope', None) is None
+    with pytest.raises(KeyError, match='nope'):
+        pal.attachments.pop('nope')
     with pytest.raises(KeyError, match='nope'):
         pal.attachments['nope']
 
