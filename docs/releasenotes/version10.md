@@ -37,9 +37,6 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
-
-## v10.19.1
-
 - Fixed {attr}`pikepdf.Page.label` for page numbers above 27 written in letters
   (`/S /A` or `/S /a`). pikepdf counted AA, AB, AC, like the columns of a
   spreadsheet, but the PDF specification (ISO 32000-2, Table 161) repeats one
