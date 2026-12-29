@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -86,15 +87,29 @@ def should_rerun(github: GitHub, run: dict[str, Any]) -> bool:
     )
 
 
-def rerun_starved(github: GitHub, workflow: str, *, dry_run: bool = False) -> None:
-    """Rerun the starved jobs of the workflow's recent runs."""
+def find_starved(github: GitHub, workflow: str) -> list[dict[str, Any]]:
+    """Return the workflow's recent runs that should be rerun."""
     since = (datetime.now(UTC) - MAX_AGE).strftime('%Y-%m-%dT%H:%M:%SZ')
     runs = github.get(
         f'actions/workflows/{workflow}/runs', created=f'>={since}', per_page=100
     )['workflow_runs']
+    return [run for run in runs if should_rerun(github, run)]
+
+
+def rerun_starved(
+    github: GitHub, workflow: str, *, delay: float = 0, dry_run: bool = False
+) -> None:
+    """Rerun the starved jobs of the workflow's recent runs.
+
+    If there are any, first wait for delay seconds, then look again, since the
+    runs may have been restarted or become outdated in the meantime.
+    """
+    runs = find_starved(github, workflow)
+    if runs and delay:
+        print(f'Found {len(runs)} to rerun; waiting {delay:g} seconds', flush=True)
+        time.sleep(delay)
+        runs = find_starved(github, workflow)
     for run in runs:
-        if not should_rerun(github, run):
-            continue
         action = 'Would rerun' if dry_run else 'Rerunning'
         print(f'{action} attempt {run["run_attempt"]} of {run["html_url"]}')
         if not dry_run:
@@ -106,9 +121,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.partition('\n')[0])
     parser.add_argument('repo', help='for example pikepdf/pikepdf')
     parser.add_argument('workflow', help='file name, for example build.yml')
+    parser.add_argument(
+        '--delay', type=float, default=0, help='seconds to wait before rerunning'
+    )
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
-    rerun_starved(GitHub(args.repo), args.workflow, dry_run=args.dry_run)
+    rerun_starved(
+        GitHub(args.repo), args.workflow, delay=args.delay, dry_run=args.dry_run
+    )
 
 
 if __name__ == '__main__':

@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.1
+
+- Fixed setting {attr}`pikepdf.OutlineItem.destination` or
+  {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
+  file, so the bookmark still led to the same place.
+
 ## v10.20.0
 
 - pikepdf now has a built-in decoder for JBIG2 images, based on
@@ -37,12 +43,6 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
-- Fixed setting {attr}`pikepdf.OutlineItem.destination` or
-  {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
-  file, so the bookmark still led to the same place.
-
-## v10.19.1
-
 - Fixed {attr}`pikepdf.Page.label` for page numbers above 27 written in letters
   (`/S /A` or `/S /a`). pikepdf counted AA, AB, AC, like the columns of a
   spreadsheet, but the PDF specification (ISO 32000-2, Table 161) repeats one
@@ -170,7 +170,7 @@ the architecture notes on thread safety.
   JPEG 2000 that actually held EPS was opened by Pillow's EPS plugin, which
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
-  PNG or PBM.
+  PNG or PBM. Thanks @AliAAlMousa for the report.
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
