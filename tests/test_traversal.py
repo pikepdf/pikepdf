@@ -359,6 +359,46 @@ class TestInternalWalks:
         chain = pikepdf._core._action_chain(a)
         assert [str(action.D) for action in chain] == ['a', 'b', 'c', 'd']
 
+    def test_holders_finds_direct_and_indirect(self):
+        pdf = pikepdf.new()
+        shared = Dictionary(Tag=1, Which=String('shared'))
+        shared.Loop = Array([pdf.Root])
+        stream = pdf.make_stream(b'', Tag=2, Which=String('stream'))
+        stream.Inner = Array([Array([Dictionary(Other=3, Which=String('inner'))])])
+        pdf.Root.X = Array([shared, stream, Dictionary(Nothing=4)])
+        pdf.trailer.Extra = Dictionary(Tag=5, Which=String('trailer'))
+
+        found = pikepdf._core._holders(pdf, ['/Tag', '/Other'])
+        assert sorted(str(obj.Which) for obj in found) == [
+            'inner',
+            'shared',
+            'stream',
+            'trailer',
+        ]
+        # The objects found are the document's own, not copies
+        for obj in found:
+            obj.Which = String('changed')
+        assert pdf.Root.X[0].Which == 'changed'
+        assert pikepdf._core._holders(pdf, []) == []
+
+    def test_holders_deeply_nested(self):
+        pdf = pikepdf.new()
+        node = pdf.Root
+        for _ in range(400):
+            node.K = Dictionary()
+            node = node.K
+        node.Tag = 1
+        assert len(pikepdf._core._holders(pdf, ['/Tag'])) == 1
+
+    def test_possible_actions(self):
+        pdf = pikepdf.new()
+        a = pdf.make_indirect(Dictionary(N=String('a')))
+        b = pdf.make_stream(b'', N=String('b'), Next=Array([Array([a]), 42]))
+        a.Next = b
+        found = pikepdf._core._possible_actions(Array([Array([b]), Name.X]))
+        assert [str(obj.N) for obj in found] == ['b', 'a']
+        assert pikepdf._core._possible_actions(Name.X) == []
+
     def test_inherited_page_attribute(self):
         pdf = pikepdf.new()
         pdf.add_blank_page()

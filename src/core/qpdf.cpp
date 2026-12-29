@@ -1225,9 +1225,16 @@ void init_qpdf(py::module_ &m)
                 dh.flattenAnnotations(required, forbidden);
             },
             py::arg("mode") = "all") // class Pdf
-        .def_prop_ro("acroform", [](QPDF &q) { return QPDFAcroFormDocumentHelper(q); })
+        // A document helper holds a C++ reference to the QPDF. It is returned by
+        // value, for which the default policy of a property keeps nothing alive.
         .def_prop_ro(
-            "attachments", [](QPDF &q) { return QPDFEmbeddedFileDocumentHelper(q); })
+            "acroform",
+            [](QPDF &q) { return QPDFAcroFormDocumentHelper(q); },
+            py::keep_alive<0, 1>())
+        .def_prop_ro(
+            "attachments",
+            [](QPDF &q) { return QPDFEmbeddedFileDocumentHelper(q); },
+            py::keep_alive<0, 1>())
         // Pdf.lock() is built from these two. They are the lock itself: one
         // returns holding it and the other gives up what its caller holds, so
         // neither can be a call that takes the lock and releases it again.

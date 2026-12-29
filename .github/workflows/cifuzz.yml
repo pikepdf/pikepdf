@@ -10,8 +10,6 @@ on:
 permissions: {}
 jobs:
   Fuzzing:
-    # disabled till Google fixes it
-    if: false
     runs-on: ubuntu-latest
     permissions:
       security-events: write

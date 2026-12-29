@@ -16,11 +16,41 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
-## v10.20.1
+## v10.20.2
 
 - Fixed setting {attr}`pikepdf.OutlineItem.destination` or
   {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
   file, so the bookmark still led to the same place.
+
+## v10.20.1
+
+- Security: {func}`pikepdf.sanitize.remove_attachments` kept some embedded
+  files, so a document could still hold them after it was sanitized. It missed
+  `/AF` associated files of objects stored directly inside another object, such
+  as an annotation or structure element that is not an indirect object;
+  associated files of marked content; and FileAttachment annotations that are
+  not listed in the `/Annots` of a page.
+- Security: {func}`pikepdf.sanitize.remove_javascript`,
+  {func}`pikepdf.sanitize.remove_external_access` and
+  {func}`pikepdf.sanitize.remove_multimedia` kept actions stored where the PDF
+  specification does not put them but PDFium or PDF.js still finds them. Examples
+  are a form field that `/AcroForm` does not list, `/Annots` or `/AA` on a page
+  tree node, an array of actions in place of one action, and a stream in place
+  of a dictionary. `remove_external_access` also missed the former URI action
+  that a link annotation can keep in `/PA`.
+- The matching steps of {class}`pikepdf.sanitize.Sanitizer` have the same fixes.
+- Clarified that {func}`pikepdf.sanitize.remove_attachments` concerns the files
+  that PDF viewers present as attached documents. Files embedded for multimedia
+  are removed by {func}`pikepdf.sanitize.remove_multimedia`, and files that
+  actions refer to by {func}`pikepdf.sanitize.remove_external_access`.
+- Security: fixed a use-after-free of a {class}`pikepdf.Pdf` that was destroyed
+  while its {attr}`pikepdf.Pdf.attachments`, its {attr}`pikepdf.Pdf.acroform`, or
+  a {class}`pikepdf.AcroForm`, {class}`pikepdf.NameTree` or
+  {class}`pikepdf.NumberTree` made from it was still in use, as in
+  `pikepdf.open(...).attachments.keys()`. This usually crashed the interpreter,
+  and the memory that was misused could hold data from a PDF. These objects now
+  keep their `Pdf` alive. Programs that keep the `Pdf` in a variable or a `with`
+  block for as long as they use these objects were not affected.
 
 ## v10.20.0
 
@@ -31,6 +61,12 @@ the architecture notes on thread safety.
   that jbig2dec partly decoded may now raise
   {class}`pikepdf.DataDecodingError`. To keep using jbig2dec, call
   `pikepdf.jbig2.set_decoder(pikepdf.jbig2.JBIG2Decoder())`.
+- Binary wheels for glibc-based Linux now require glibc 2.28 or newer, the
+  baseline of the `manylinux_2_28` images that build them. Earlier wheels also
+  installed on glibc 2.26 (aarch64) and 2.27 (x86_64). The built-in JBIG2
+  decoder caused this: it links Rust's standard library, which refers to
+  `statx`, added in glibc 2.28. On older systems, pip will try to build pikepdf
+  from source.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.

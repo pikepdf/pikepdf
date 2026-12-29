@@ -30,7 +30,7 @@ void init_numbertree(py::module_ &m)
             py::arg("oh"), // LCOV_EXCL_LINE
             py::kw_only(),
             py::arg("auto_repair") = true,
-            py::keep_alive<0, 1>())
+            py::call_policy<keep_owner_alive>())
         .def_static(
             "new",
             [](QPDF &pdf, bool auto_repair = true) {

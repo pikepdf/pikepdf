@@ -77,6 +77,17 @@ geometry is unchanged):
     >>> pikepdf.sanitize.remove_attachments(pdf)
 ```
 
+This concerns the files that PDF viewers normally present to the user as a list
+of attached documents, or as an icon or association in the document. A PDF can
+also embed files for its own use, and `remove_attachments` keeps those:
+
+- The media played by multimedia actions and annotations. Use
+  {func}`pikepdf.sanitize.remove_multimedia`.
+- A file that an action such as `Launch` or `GoToR` refers to. Use
+  {func}`pikepdf.sanitize.remove_external_access`.
+
+To remove embedded files of every kind, call all three.
+
 ## Removing external access
 
 A PDF can contain actions that reach out to the network or filesystem: URI links,
@@ -306,9 +317,11 @@ See {ref}`metadata` for the full metadata API.
 
 ## What these helpers do not remove
 
-The helpers neutralize content where the PDF specification says a viewer will
-find it. A viewer that follows the specification has no reason to execute data
-stored anywhere else, so the helpers leave such data alone:
+The helpers neutralize content stored under the keys that the PDF specification
+defines for it. Actions, associated files, and media are found under those keys
+in any object of the document, because some viewers also look in places where
+the specification does not put them. A viewer has no reason to execute data
+stored in any other way, so the helpers leave such data alone:
 
 - **Data that merely resembles code.** pikepdf does not search strings or streams
   for JavaScript or for executable code in any other format. A stream that

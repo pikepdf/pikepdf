@@ -126,6 +126,38 @@ QPDFObjectHandle object_get_key_locked(QPDFObjectHandle &h, std::string const &k
 std::optional<QPDFObjectHandle> find_key_locked(
     QPDFObjectHandle &h, std::string const &key);
 QPDF *live_owner(QPDFObjectHandle &h);
+
+// Call policy for a constructor whose argument is an Object, and whose result
+// refers to that object's Pdf by C++ reference: keeps the Pdf alive for as long
+// as the new object. Keeping the argument alive would not do, since an Object
+// does not keep its Pdf alive.
+struct keep_owner_alive {
+    static py::object find_pdf(PyObject *arg)
+    {
+        QPDFObjectHandle h;
+        if (!py::try_cast<QPDFObjectHandle>(py::handle(arg), h, false))
+            return py::object(); // the call is about to fail with a TypeError
+        QpdfLockGuard lock(h);
+        QPDF *owner = live_owner(h);
+        return owner ? py::find(owner) : py::object();
+    }
+
+    static void precall(PyObject **args, size_t, py::detail::cleanup_list *cleanup)
+    {
+        // Hold the Pdf during the call, so that no other thread can destroy it
+        // between the constructor returning and postcall()
+        if (auto pdf = find_pdf(args[1]); pdf.is_valid())
+            cleanup->append(pdf.release().ptr());
+    }
+
+    static void postcall(PyObject **args, size_t, py::handle)
+    {
+        auto pdf = find_pdf(args[1]);
+        if (!pdf.is_valid())
+            throw py::value_error("The Pdf that owns this object is gone");
+        py::keep_alive_obj(args[0], pdf);
+    }
+};
 QPDFObjectHandle adopt_into(QPDF *owner, QPDFObjectHandle value);
 void adopt_children_into(QPDF *owner, QPDFObjectHandle container);
 QPDFObjectHandle adopt_key_on_read(QPDFObjectHandle holder,

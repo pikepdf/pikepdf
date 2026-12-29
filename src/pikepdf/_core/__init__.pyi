@@ -190,6 +190,8 @@ from pikepdf._core._traversal import (
     _action_chain,
     _ContentScopeKind,
     _ContentScopeWalk,
+    _holders,
+    _possible_actions,
     _reachable_objects,
 )
 from pikepdf._core._typing import (
@@ -213,6 +215,8 @@ __all__ = [
     '_action_chain',
     '_ContentScopeKind',
     '_ContentScopeWalk',
+    '_holders',
+    '_possible_actions',
     '_reachable_objects',
     '_NamePath',
     '_NamePathMeta',

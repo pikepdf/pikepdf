@@ -141,7 +141,7 @@ void init_acroform(py::module_ &m)
 
     locked_class_<QPDFAcroFormDocumentHelper>(
         m, "AcroForm", py::type_slots(pikepdf_gc_slots))
-        .def_constructor<QPDF &>(py::keep_alive<0, 1>())
+        .def_constructor<QPDF &>(py::keep_alive<1, 2>())
         .def_prop_ro("exists", &QPDFAcroFormDocumentHelper::hasAcroForm)
         .def(
             "validate",
