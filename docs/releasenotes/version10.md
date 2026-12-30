@@ -75,6 +75,10 @@ the architecture notes on thread safety.
 - When {meth}`pikepdf.Pdf.add_pages_from` copies a page more than once, named
   destinations in links now lead to the first copy, matching bookmarks.
   {issue}`821`
+- {meth}`pikepdf.Pdf.add_pages_from` no longer adds the fields of a multi-page
+  form again for each page that has some of them. The copies had names such as
+  `form1[0]+1`, fields under the original name could be missing from the page, and
+  a field shown on several pages was split into independent fields.
 - Fixed looking up a missing key with a default. `get`, `pop` and `setdefault` of
   {class}`pikepdf.NumberTree` raised `IndexError`, and `pop` of
   {class}`pikepdf.NameTree` and {class}`pikepdf.Attachments` raised

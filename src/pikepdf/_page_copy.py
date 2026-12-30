@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from pikepdf import NameTree, Pdf
+    from pikepdf import AcroForm, NameTree, Page, Pdf
 
 from pikepdf._core import _action_chain
 from pikepdf._layer_copy import migrate_layers
@@ -208,6 +209,57 @@ def _resolve_indices(
     return [i if i >= 0 else n + i for i in pages]
 
 
+def _copy_annotations(
+    dest_acro: AcroForm,
+    new_pages: list[Page],
+    src: Pdf,
+    src_acro: AcroForm,
+    src_pages: list[Page],
+) -> None:
+    """Give the copied pages their own annotations, and add their form fields.
+
+    ``AcroForm.fix_copied_annotations`` does this for a single page. A field can
+    have widgets on several pages, and the fields of several pages often share an
+    ancestor, so going page by page adds the same field tree again for each page
+    and renames it. Here the annotations of all pages are copied together. If a
+    page is copied more than once, each copy still gets separate fields.
+    """
+    rounds: list[list[tuple[Page, list[Object]]]] = []
+    times_copied: dict[tuple[int, int], int] = {}
+    for new_page, src_page in zip(new_pages, src_pages, strict=True):
+        if Name.Annots not in src_page.obj:
+            continue
+        src_annots = src_page.obj.Annots
+        annots: list[Object] = []
+        if isinstance(src_annots, Array):
+            # transform_annotations ignores entries that are not dictionaries
+            annots = [a for a in src_annots if isinstance(a, Dictionary)]
+        if not annots:
+            del new_page.obj.Annots
+            continue
+        ids = [a.objgen for a in annots if a.is_indirect]
+        nth_copy = max((times_copied.get(i, 0) for i in ids), default=0)
+        times_copied.update(dict.fromkeys(ids, nth_copy + 1))
+        if nth_copy == len(rounds):
+            rounds.append([])
+        rounds[nth_copy].append((new_page, annots))
+
+    for pages in rounds:
+        new_annots, new_fields, _ = dest_acro.transform_annotations(
+            Array([annot for _, annots in pages for annot in annots]),
+            from_qpdf=src,
+            from_acroform=src_acro,
+        )
+        copies = iter(new_annots)
+        for new_page, annots in pages:
+            page_annots = list(islice(copies, len(annots)))
+            for annot in page_annots:
+                if Name.P in annot:
+                    annot.P = new_page.obj
+            new_page.obj.Annots = Array(page_annots)
+        dest_acro.add_and_rename_fields(new_fields)  # type: ignore[arg-type]  # takes the objects, not AcroFormField
+
+
 def copy_pages(
     dest: Pdf,
     src: Pdf,
@@ -246,12 +298,12 @@ def copy_pages(
     renamed: dict[str, str] = {}
     if forms == 'preserve' and src_acro.exists:
         before = len(dest_acro.fields)
-        for offset, sp in enumerate(src_pages):
-            new_page = dest.pages[start + offset]
+        new_pages = [dest.pages[start + i] for i in range(len(src_pages))]
+        _copy_annotations(dest_acro, new_pages, src, src_acro, src_pages)
+        for new_page, sp in zip(new_pages, src_pages, strict=True):
             src_names = [
                 f.fully_qualified_name for f in src_acro.get_form_fields_for_page(sp)
             ]
-            dest_acro.fix_copied_annotations(new_page, sp, src_acro)
             dest_names = [
                 f.fully_qualified_name
                 for f in dest_acro.get_form_fields_for_page(new_page)
