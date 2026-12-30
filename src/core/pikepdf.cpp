@@ -285,6 +285,12 @@ static bool is_object_type_assertion_error(const std::runtime_error &e)
     return std::regex_search(e.what(), error_pattern);
 }
 
+// qpdf found that the document's /Count does not match its pages
+static bool is_page_count_error(const std::runtime_error &e)
+{
+    return std::string_view(e.what()) == "/Count is wrong after flattening pages tree";
+}
+
 static bool is_reference_cycle_error(const std::logic_error &e)
 {
     static const std::regex error_pattern(
@@ -593,7 +599,7 @@ NB_MODULE(_core, m)
             else if (is_destroyed_object_error(e))
                 PyErr_SetString(
                     exc_destroyedobject.load(std::memory_order_acquire), e.what());
-            else if (is_object_type_assertion_error(e))
+            else if (is_object_type_assertion_error(e) || is_page_count_error(e))
                 PyErr_SetString(exc_main.load(std::memory_order_acquire), e.what());
             else if (typeid(e) == typeid(std::runtime_error))
                 PyErr_SetString(

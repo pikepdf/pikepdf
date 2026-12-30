@@ -38,6 +38,40 @@ class TestOpenIntegerOutOfRange:
             Pdf.open(outpdf, access_mode=getattr(pikepdf.AccessMode, access_mode))
 
 
+class TestWrongPageCount:
+    """A /Count that disagrees with the pages tree is an error in the PDF.
+
+    qpdf checks it only when it has to flatten the pages tree.
+    """
+
+    @staticmethod
+    def make_pdf(kids: bytes) -> BytesIO:
+        """Make a one-page PDF with a /Count of 0 and the given /Kids."""
+        pdf = Pdf.new()
+        pdf.add_blank_page()
+        bio = BytesIO()
+        pdf.save(bio, object_stream_mode=pikepdf.ObjectStreamMode.disable)
+        old = b'/Count 1 /Kids [ 3 0 R ]'
+        new = b'/Count 0 /Kids ' + kids
+        # The same length, so that the cross-reference table stays correct
+        assert old in bio.getvalue() and len(old) == len(new)
+        return BytesIO(bio.getvalue().replace(old, new))
+
+    def test_open(self):
+        with pytest.raises(PdfError, match='/Count is wrong'):
+            Pdf.open(self.make_pdf(b'[3 0 R 0]'))
+
+    def test_access_pages(self):
+        pdf = Pdf.open(self.make_pdf(b'[3 0 R 0]'), inherit_page_attributes=False)
+        with pytest.raises(PdfError, match='/Count is wrong'):
+            len(pdf.pages)
+
+    def test_add_page(self):
+        pdf = Pdf.open(self.make_pdf(b'[ 3 0 R ]'))
+        with pytest.raises(PdfError, match='/Count is wrong'):
+            pdf.add_blank_page()
+
+
 @pytest.fixture
 def vera(resources):
     # A file that is not linearized

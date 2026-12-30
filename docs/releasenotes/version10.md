@@ -75,6 +75,10 @@ the architecture notes on thread safety.
 - {meth}`pikepdf.Pdf.open` now raises {class}`pikepdf.PdfError` when a damaged
   PDF has a `startxref` offset too large for a 64-bit integer. It raised
   `ValueError`.
+- A PDF whose `/Count` of pages is wrong, in a way that qpdf cannot repair, now
+  raises {class}`pikepdf.PdfError` when it is opened or its pages are used. It
+  raised {class}`pikepdf.exceptions.QpdfRuntimeError`, so code that catches that
+  or `RuntimeError` for this case must catch `PdfError` instead.
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
 
