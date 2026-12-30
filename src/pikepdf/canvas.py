@@ -772,6 +772,12 @@ class ContentStreamBuilder:
         self._append(inst)
         return self
 
+    def stroke(self) -> Self:
+        """Stroke path without closing it."""
+        inst = ContentStreamInstruction([], Operator("S"))
+        self._append(inst)
+        return self
+
     def stroke_and_close(self) -> Self:
         """Stroke and close path."""
         inst = ContentStreamInstruction([], Operator("s"))
@@ -820,14 +826,23 @@ class ContentStreamBuilder:
 
     def set_dashes(
         self,
-        array: Sequence[int | float | Decimal] | int | float | None = None,
+        array: Sequence[int | float | Decimal] | int | float | Decimal | None = None,
         phase: int | float | Decimal = 0,
     ) -> Self:
-        """Set dashes."""
+        """Set the line dash pattern (8.4.3.6).
+
+        Args:
+            array: The lengths of alternating dashes and gaps, as a sequence. If
+                ``None`` or empty, lines are solid. If a number, this is the length
+                of each dash.
+            phase: If *array* is a sequence, the distance into the pattern at which
+                to start. If *array* is a number, the length of each gap, which
+                defaults to the length of a dash.
+        """
         if array is None:
             array = []
-        if isinstance(array, int | float):
-            array = (array, phase)
+        if isinstance(array, int | float | Decimal):
+            array = (array, phase) if phase else (array,)
             phase = 0
         # The sequence is converted to a pikepdf.Array
         inst = ContentStreamInstruction(
@@ -897,7 +912,9 @@ class _CanvasAccessor:
     def line(self, x1: float, y1: float, x2: float, y2: float) -> Self:
         """Draw line from (x1,y1) to (x2,y2)."""
         self._cs.line(x1, y1, x2, y2)
-        self._cs.stroke_and_close()
+        # Closing the path would draw the line a second time, from its end to its
+        # start, and the dashes of one could fill the gaps of the other.
+        self._cs.stroke()
         return self
 
     def rect(self, x: float, y: float, w: float, h: float, fill: bool) -> Self:

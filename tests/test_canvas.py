@@ -561,6 +561,7 @@ class TestContentStreamBuilder:
             ),
             (ContentStreamBuilder.move_cursor, lambda: (1, 2), "Td"),
             (ContentStreamBuilder.move_cursor_new_line, lambda: (), "T*"),
+            (ContentStreamBuilder.stroke, lambda: (), "S"),
             (ContentStreamBuilder.stroke_and_close, lambda: (), "s"),
             (ContentStreamBuilder.fill, lambda: (), "f"),
             (ContentStreamBuilder.append_rectangle, lambda: (10, 10, 40, 40), "re"),
@@ -579,6 +580,27 @@ class TestContentStreamBuilder:
         method(builder, *args_factory())
         assert builder.build().endswith(Operator(operator).unparse() + b'\n')
 
+    @pytest.mark.parametrize(
+        "args, array, phase",
+        [
+            ((), [], 0),
+            ((3,), [3], 0),
+            ((3, 2), [3, 2], 0),
+            ((Decimal('1.5'),), [Decimal('1.5')], 0),
+            ((Decimal('1.5'), 1), [Decimal('1.5'), 1], 0),
+            (([3, 2], 1), [3, 2], 1),
+        ],
+    )
+    def test_set_dashes(self, args, array, phase):
+        builder = ContentStreamBuilder()
+        builder.set_dashes(*args)
+        with pikepdf.new() as pdf:
+            stream = pdf.make_stream(builder.build())
+            ((operands, operator),) = pikepdf.parse_content_stream(stream)
+        assert operator == Operator('d')
+        assert list(operands[0]) == array
+        assert operands[1] == phase
+
 
 class TestCanvas:
     def test_basic(self):
@@ -594,6 +616,16 @@ class TestCanvas:
         pdf = canvas.to_pdf()
         assert len(pdf.pages) == 1
         pdf.check_pdf_syntax()
+
+    def test_line_is_not_closed(self):
+        canvas = Canvas(page_size=(100, 100))
+        canvas.do.dashes(3).line(0, 5, 60, 5)
+        with canvas.to_pdf() as pdf:
+            operators = [
+                str(op) for _, op in pikepdf.parse_content_stream(pdf.pages[0])
+            ]
+        # Closing the path would draw dashes over the gaps.
+        assert operators == ['q', 'd', 'm', 'l', 'S', 'Q']
 
     def test_image(self, resources):
         canvas = Canvas(page_size=(400, 100))

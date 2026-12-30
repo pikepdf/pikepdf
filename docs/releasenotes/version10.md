@@ -65,6 +65,11 @@ the architecture notes on thread safety.
 - Fixed {meth}`pikepdf.canvas.Canvas.to_pdf` resetting the graphics state of the
   live canvas, so drawing after a preview keeps its transform and styles.
   {issue}`809`
+- Fixed drawing dashed lines on a {class}`pikepdf.canvas.Canvas`. A line was drawn
+  twice, forth and back, so its dashes could cover its gaps. One number, as in
+  `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
+  are now as long as the dashes. A `Decimal` wrote an invalid operator.
+  Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
 - Fixed setting {attr}`pikepdf.OutlineItem.destination` or
   {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
   file, so the bookmark still led to the same place. {issue}`816`
