@@ -140,6 +140,15 @@ def test_nametree_set_python_values(outline):
     assert 'object' not in nt
 
 
+def test_nametree_pop_with_a_default(outline):
+    nt = NameTree.new(outline)
+    nt['a'] = Name.X
+    assert nt.pop('b', None) is None
+    with pytest.raises(KeyError):
+        nt.pop('b')
+    assert nt['a'] == Name.X
+
+
 def test_nametree_refuses_object_of_another_pdf(outline):
     other = Pdf.new()
     foreign = other.make_indirect(Dictionary(A=1))

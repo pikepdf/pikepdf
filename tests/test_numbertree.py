@@ -125,6 +125,20 @@ def test_numbertree_set_python_values(pagelabels_pdf):
     assert 5 not in nt
 
 
+def test_numbertree_missing_key_with_a_default(pagelabels_pdf):
+    nt = NumberTree(pagelabels_pdf.Root.PageLabels)
+    assert nt.get(4) is None
+    assert nt.get(4, 'missing') == 'missing'
+    assert nt.pop(4, None) is None
+    assert 4 not in nt
+    with pytest.raises(KeyError):
+        nt.pop(4)
+    marker = Name.X
+    assert nt.setdefault(4, marker) == marker
+    assert nt[4] == marker
+    assert nt.setdefault(4, Name.Y) == marker
+
+
 def test_numbertree_refuses_object_of_another_pdf(pagelabels_pdf):
     other = Pdf.new()
     foreign = other.make_indirect(Dictionary(A=1))

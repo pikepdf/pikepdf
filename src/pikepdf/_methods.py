@@ -881,6 +881,23 @@ class Extend_Page:
         return data
 
 
+# A class that only borrows MutableMapping.pop does not carry the mixin's
+# private "no default was given" marker, and these objects are C++ types, so
+# the marker cannot be added to them either. pop is written out here (#818).
+_MISSING = object()
+
+
+def _pop(mapping, key, default=_MISSING):
+    try:
+        value = mapping[key]
+    except KeyError:
+        if default is _MISSING:
+            raise
+        return default
+    del mapping[key]
+    return value
+
+
 @augments(Attachments)
 class Extend_Attachments(MutableMapping):
     """Give Attachments the MutableMapping mixin methods.
@@ -889,6 +906,9 @@ class Extend_Attachments(MutableMapping):
     in C++; this class exists only so that ``get``, ``keys``, ``values``,
     ``items``, ``pop``, ``setdefault`` and friends come along with them.
     """
+
+    def pop(self, key, default=_MISSING):
+        return _pop(self, key, default)
 
 
 @augments(AttachedFileSpec)
@@ -968,7 +988,10 @@ class Extend_NameTree:
         return ItemsView(self._as_map())
 
     get = MutableMapping.get
-    pop = MutableMapping.pop
+
+    def pop(self, key, default=_MISSING):
+        return _pop(self, key, default)
+
     popitem = MutableMapping.popitem
     clear = MutableMapping.clear
     update = MutableMapping.update
@@ -989,12 +1012,34 @@ class Extend_NumberTree:
     def items(self):
         return ItemsView(self._as_map())
 
-    get = MutableMapping.get
-    pop = MutableMapping.pop
+    def get(self, key, default=None):
+        # A missing number raises IndexError, not KeyError. Subscripting keeps
+        # that, as the tests require. A lookup with a default is a dict lookup.
+        try:
+            return self[key]
+        except IndexError:
+            return default
+
+    def pop(self, key, default=_MISSING):
+        try:
+            value = self[key]
+        except IndexError:
+            if default is _MISSING:
+                raise KeyError(key) from None
+            return default
+        del self[key]
+        return value
+
+    def setdefault(self, key, default=None):
+        try:
+            return self[key]
+        except IndexError:
+            self[key] = default
+            return self[key]
+
     popitem = MutableMapping.popitem
     clear = MutableMapping.clear
     update = MutableMapping.update
-    setdefault = MutableMapping.setdefault
 
 
 MutableMapping.register(NumberTree)
