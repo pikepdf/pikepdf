@@ -40,6 +40,9 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfInlineImage.as_pil_image`,
   {meth}`pikepdf.PdfInlineImage.extract_to` and
   {meth}`pikepdf.PdfInlineImage.read_bytes` raised `StopIteration`. {issue}`814`
+- Fixed extracting inline images with a side shorter than 3 pixels, such as
+  one-pixel fills and lines, or longer than 14400 pixels. The same methods raised
+  `ValueError` because these are the size limits of a page.
 - Ghostscript now displays multiline and combed text fields filled with
   {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. It showed them as
   blank because pikepdf wrote `/Type` and `/Subtype` as strings instead of names.

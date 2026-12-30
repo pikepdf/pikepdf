@@ -295,8 +295,8 @@ def _inline_named_cs_pdf(cs_definition, cs_name=b'/CustomRGB', *, define=True):
         page.Resources = Dictionary(ColorSpace=Dictionary(CustomRGB=cs_obj))
     else:
         page.Resources = Dictionary(ColorSpace=Dictionary())
-    # 4x4 RGB pixels (page size must be >= 3 PDF units for extraction); bytes
-    # chosen to avoid a spurious 'EI' inline-image delimiter.
+    # 4x4 RGB pixels; bytes chosen to avoid a spurious 'EI' inline-image
+    # delimiter.
     data = bytes([10, 20, 30]) * 16
     content = b'q\nBI /W 4 /H 4 /BPC 8 /CS ' + cs_name + b' ID\n' + data + b'\nEI\nQ\n'
     page.Contents = pdf.make_stream(content)
@@ -845,6 +845,19 @@ def _inline_image(dict_fragment: bytes, data: bytes = b'\x00' * 48):
         b'q\nBI ' + dict_fragment + b' ID\n' + data + b'\nEI\nQ\n'
     )
     return _first_inline_image(pdf), pdf
+
+
+@pytest.mark.parametrize('width, height', [(1, 1), (2, 2), (1, 8), (8, 1), (20000, 1)])
+def test_inline_image_outside_page_size_limits_extracts(width, height):
+    """The size of an image is not bound by the size limits of a page."""
+    data = b'\x40' * (width * height)
+    iimage, pdf = _inline_image(b'/W %d /H %d /BPC 8 /CS /G' % (width, height), data)
+    with pdf:
+        im = iimage.as_pil_image()
+        assert (im.mode, im.size) == ('L', (width, height))
+        assert im.getextrema() == (0x40, 0x40)
+        assert iimage.read_bytes().startswith(data)
+        assert iimage.extract_to(stream=BytesIO()) == '.png'
 
 
 @pytest.mark.parametrize(

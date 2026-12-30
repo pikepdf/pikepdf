@@ -942,7 +942,9 @@ class PdfInlineImage(PdfImageBase):
     def _convert_to_pdfimage(self) -> PdfImage:
         # Construct a temporary PDF that holds this inline image, and...
         tmppdf = Pdf.new()
-        tmppdf.add_blank_page(page_size=(self.width, self.height))
+        # The page keeps its default size: an image may be smaller or larger
+        # than any page can be.
+        tmppdf.add_blank_page()
         tmppdf.pages[0].contents_add(
             f'{self.width} 0 0 {self.height} 0 0 cm'.encode('ascii'), prepend=True
         )
