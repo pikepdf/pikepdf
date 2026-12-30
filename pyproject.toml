@@ -45,7 +45,7 @@ classifiers = [
   "Topic :: Software Development :: Libraries",
   "Programming Language :: Python :: Free Threading :: 3 - Stable",
 ]
-dependencies = ["Pillow>=10.0.1", "lxml>=4.8", "packaging"]
+dependencies = ["Pillow>=13.0.0", "lxml>=4.8", "packaging"]
 
 [project.optional-dependencies]
 pdfa = ["jsonschema>=4.18", "referencing", "fonttools>=4.40"]

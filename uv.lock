@@ -1602,7 +1602,7 @@ requires-dist = [
     { name = "jsonschema", marker = "extra == 'pdfa'", specifier = ">=4.18" },
     { name = "lxml", specifier = ">=4.8" },
     { name = "packaging" },
-    { name = "pillow", specifier = ">=10.0.1" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "referencing", marker = "extra == 'pdfa'" },
 ]
 provides-extras = ["pdfa"]

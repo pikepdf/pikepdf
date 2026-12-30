@@ -132,18 +132,7 @@ def image_from_byte_buffer(
     try:
         return Image.frombuffer('L', size, buffer, "raw", 'L', stride, ystep)
     except ValueError as e:
-        if 'buffer is not large enough' in str(e):
-            # If Pillow says the buffer is not large enough, then we're going
-            # to guess that it's padded to a multiple of 4 bytes. In practice
-            # the image may just be corrupted.
-            try:
-                return Image.frombuffer(
-                    'L', size, buffer, "raw", 'L', (size[0] + 3) // 4, ystep
-                )
-            except ValueError as e2:
-                raise ImageDecompressionError(str(e2)) from e2
-        else:
-            raise ImageDecompressionError() from e
+        raise ImageDecompressionError(str(e)) from e
 
 
 def image_from_int16_buffer(buffer: BytesLike, size: tuple[int, int]) -> Image.Image:

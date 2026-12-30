@@ -2569,6 +2569,28 @@ def test_truncated_1bit_image_raises_with_pixel_limit_disabled(restore_pixel_lim
         img.as_pil_image()
 
 
+@pytest.mark.parametrize('indexed', [False, True])
+def test_truncated_8bit_image_raises(indexed):
+    # Pillow older than 12.3.0 accepts a stride shorter than a row, and returned
+    # memory from beyond the end of the buffer (CVE-2026-54058).
+    pdf = pikepdf.new()
+    gray = Name.DeviceGray
+    img = PdfImage(
+        _image_stream(
+            pdf,
+            bpc=8,
+            colorspace=Array([Name.Indexed, gray, 255, bytes(range(256))])
+            if indexed
+            else gray,
+            width=4096,
+            height=1,
+            imbytes=b'\x00' * 1024,
+        )
+    )
+    with pytest.raises(ImageDecompressionError, match='buffer is not large enough'):
+        img.as_pil_image()
+
+
 @pytest.mark.parametrize('width,height', [(1, 1), (5, 3), (16, 16)])
 def test_exact_length_1bit_image_extracts(width, height):
     pdf = pikepdf.new()

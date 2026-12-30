@@ -18,6 +18,13 @@ the architecture notes on thread safety.
 
 ## v10.21.0
 
+- Security: pikepdf now requires Pillow 13.0.0 or newer. With Pillow older than
+  12.3.0, extracting an 8-bit grayscale or indexed image that holds less data
+  than its `/Width` and `/Height` require could return unrelated memory of the
+  process as pixels. Pillow fixed the cause as
+  [CVE-2026-54058](https://github.com/python-pillow/Pillow/security/advisories/GHSA-62p4-gmf7-7g93).
+  Pillow 13.0.0 fixes further vulnerabilities in decoding images. Users of older
+  pikepdf releases can protect themselves by upgrading Pillow.
 - {meth}`pikepdf.PdfImage.as_pil_image` now returns JPEG images in the colours
   that PDF viewers show. **This changes the result for CMYK JPEGs**: one without a
   `/Decode` array that reverses it used to come out as a negative. Code that
