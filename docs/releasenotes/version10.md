@@ -86,6 +86,9 @@ the architecture notes on thread safety.
   raises {class}`pikepdf.PdfError` when it is opened or its pages are used. It
   raised {class}`pikepdf.exceptions.QpdfRuntimeError`, so code that catches that
   or `RuntimeError` for this case must catch `PdfError` instead.
+- {attr}`pikepdf.models.PdfMetadata.pdfa_status` is now `'4'` for a file that
+  claims PDF/A-4. It was empty, as if the file made no claim, because PDF/A-4
+  has no conformance level unless the file is PDF/A-4e or PDF/A-4f.
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
 

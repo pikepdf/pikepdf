@@ -482,20 +482,26 @@ class PdfMetadata(MutableMapping[str, Any]):
         Returns:
             The conformance level of the PDF/A, or an empty string if the
             PDF does not claim PDF/A conformance. Possible valid values
-            are: 1A, 1B, 2A, 2B, 2U, 3A, 3B, 3U. Note that ISO standard
-            typically refers to PDF/A-1b for example, using lower case;
-            this function returns the value as it appears in the PDF, which
-            is uppercase.
+            are: 1A, 1B, 2A, 2B, 2U, 3A, 3B, 3U, 4, 4E, 4F. Note that ISO
+            standard typically refers to PDF/A-1b for example, using lower
+            case; this function returns the value as it appears in the PDF,
+            which is uppercase.
         """
         from lxml.etree import QName
 
         key_part = QName(XMP_NS_PDFA_ID, 'part')
         key_conformance = QName(XMP_NS_PDFA_ID, 'conformance')
         try:
-            status: str = self[key_part] + self[key_conformance]
-            return status
+            part: str = self[key_part]
         except KeyError:
             return ''
+        try:
+            conformance: str = self[key_conformance]
+        except KeyError:
+            # ISO 19005-4, 6.7.3: a PDF/A-4 file states a conformance level only
+            # if it is PDF/A-4e or PDF/A-4f. The earlier parts require one.
+            return part if part == '4' else ''
+        return part + conformance
 
     @property
     def pdfx_status(self) -> str:

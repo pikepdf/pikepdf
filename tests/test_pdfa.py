@@ -23,6 +23,27 @@ def test_pdfa_pdfx_status(resources, filename, pdfa, pdfx):
         assert m.pdfx_status == pdfx
 
 
+@pytest.mark.parametrize(
+    'part, conformance, status',
+    [
+        ('4', None, '4'),
+        ('4', 'E', '4E'),
+        ('4', 'F', '4F'),
+        # Only PDF/A-4 can be claimed without a conformance level
+        ('2', None, ''),
+        (None, 'B', ''),
+    ],
+)
+def test_pdfa_status_conformance_level(part, conformance, status):
+    with Pdf.new() as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as m:
+            if part:
+                m['pdfaid:part'] = part
+            if conformance:
+                m['pdfaid:conformance'] = conformance
+        assert pdf.open_metadata().pdfa_status == status
+
+
 def test_pdfa_sanity(resources, outdir, verapdf):
     filename = resources / 'veraPDF test suite 6-2-10-t02-pass-a.pdf'
 
