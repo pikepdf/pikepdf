@@ -436,6 +436,25 @@ def test_add_pages_from_migrates_named_destinations():
     assert str(copied_link.A.D) == 'sec.2'
 
 
+@pytest.mark.parametrize('outlines', ['preserve', 'ignore'])
+def test_named_destination_targets_first_copy_of_repeated_page(outlines):
+    dest = Pdf.new()
+    dest.add_blank_page()
+    with _pdf_with_named_dest_links() as src:
+        with src.open_outline() as outline:
+            outline.add('Section 2', 1)
+        dest.add_pages_from(src, [1, 0, 1], outlines=outlines)
+
+    # The link on the middle copied page and the bookmark refer to the
+    # same source page. Both should land on its first copy.
+    name = str(dest.pages[2].obj.Annots[0].A.D)
+    target = NameTree(dest.Root.Names.Dests)[name].D[0]
+    assert target.objgen == dest.pages[1].obj.objgen
+    if outlines == 'preserve':
+        with dest.open_outline() as outline:
+            assert _page_index(outline.root[0]) == 1
+
+
 def test_pagecopyresult_dest_defaults():
     r = PageCopyResult(pages_added=1, forms='preserve')
     assert r.named_dests_added == 0
