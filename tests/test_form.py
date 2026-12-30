@@ -658,6 +658,34 @@ def _lines_drawn(appearance):
     ]
 
 
+@pytest.mark.parametrize(
+    'encoding, encoded_e_acute',
+    [
+        (Name.WinAnsiEncoding, b'\xe9'),
+        (Name.MacRomanEncoding, b'\x8e'),
+        (Name.PDFDocEncoding, b'\xe9'),
+    ],
+)
+def test_multiline_text_replaces_unencodable_characters(encoding, encoded_e_acute):
+    # None of these encodings has U+0105. Only that character is replaced.
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = encoding
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'A\u0105\u00e9\nB'
+        assert field.value == 'A\u0105\u00e9\nB'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'A?' + encoded_e_acute, b'B']
+
+
+def test_combed_text_replaces_unencodable_characters():
+    with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'A\u0105\u00e9B'
+        assert field.value == 'A\u0105\u00e9B'
+        [inst] = pikepdf.parse_content_stream(field._field.obj.AP.N, 'TJ')
+        drawn = [bytes(part) for part in inst.operands[0] if isinstance(part, String)]
+        assert drawn == [b'A', b'?', b'\xe9', b'B']
+
+
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
 @pytest.mark.parametrize(
     'box_width, text, expected',
