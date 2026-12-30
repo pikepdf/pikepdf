@@ -17,9 +17,9 @@ with atheris.instrument_imports(exclude=['pikepdf.settings']):
 # Decoding that much data also takes a long time without reaching new code.
 MAX_DECODE_MEMORY = 512 * 1024 * 1024
 
-# While decoding run lengths, qpdf compares its limit to the size of the input,
-# and only checks the output when it is complete. Two bytes of input can produce
-# 128 bytes of output, so allow for that expansion.
+# qpdf checks its run length limit between writes to the decoder, not during one.
+# In a chain of run length filters, each passes all of its output to the next in
+# one write, which can expand it 64 times, so allow for that expansion.
 MAX_RUN_LENGTH_INPUT = MAX_DECODE_MEMORY // 64
 
 
