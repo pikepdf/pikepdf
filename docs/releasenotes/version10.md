@@ -36,6 +36,11 @@ the architecture notes on thread safety.
 - Fixed extraction of images with a 16-bit grayscale soft mask or a masked
   16-bit grayscale base image. Intermediate levels of opacity and gray were
   clipped to fully opaque or white. {issue}`812`
+- {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
+  now apply a colour-key `/Mask` to indexed images, to grayscale images with 1, 2
+  or 4 bits per component, and to CCITT and JBIG2 images. This is how many programs
+  store a GIF or PNG that has a transparent palette colour; it came out opaque. A
+  JPEG with such a mask raised `PdfError`, and is now extracted with it.
 - Fixed extracting inline images that are stencil masks (`/IM true`).
   {meth}`pikepdf.PdfInlineImage.as_pil_image`,
   {meth}`pikepdf.PdfInlineImage.extract_to` and
