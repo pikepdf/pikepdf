@@ -53,6 +53,11 @@ the architecture notes on thread safety.
 - {meth}`pikepdf.form.Form.items` no longer raises `IndexError` when a page
   has radio buttons whose group is missing from the form's field tree.
   {issue}`817`
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now respects the
+  alignment (quadding) of text fields and combo boxes. Centered and right-aligned
+  text was drawn at the left edge. It also fits auto-sized text, whose font size is
+  zero in the `/DA`, into the field instead of always drawing it at 11 pt.
+  {issue}`685`
 - Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` raising
   `IndexError` for a character with no mapping in the font's encoding, and for
   an empty string. The width is now zero, consistent with

@@ -10,8 +10,8 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
-from decimal import Decimal
+from dataclasses import dataclass, replace
+from decimal import ROUND_DOWN, Decimal
 from typing import Any, TypeVar, cast
 
 from pikepdf import (
@@ -19,6 +19,7 @@ from pikepdf import (
     AcroFormField,
     Annotation,
     Array,
+    ContentStreamInstruction,
     Dictionary,
     FormFieldFlag,
     Matrix,
@@ -34,6 +35,7 @@ from pikepdf import (
     as_decimal,
     as_int,
     parse_content_stream,
+    unparse_content_stream,
 )
 from pikepdf._core import _OwnerLock, unbox
 from pikepdf.canvas import ContentStreamBuilder, SimpleFont
@@ -910,13 +912,19 @@ class ExtendedAppearanceStreamGenerator(DefaultAppearanceStreamGenerator):
 
       * Spacing operators not taken into consideration either
 
-      * Quadding is still ignored
-
       * Due to limitations in Firefox's PDF viewer, the font and the line breaks will be
         incorrect when viewed in Firefox. PDFs filled by full-fat PDF readers, including
         Adobe Acrobat Reader, exhibit the same behavior when viewed in Firefox.
 
       * Supports combed text fields, with most of the same caveats as above
+
+      * Respects quadding (centered and right-aligned text) in text fields and combo
+        boxes
+
+      * Fits auto-sized text into text fields and combo boxes
+
+    Quadding and auto-sizing need a simple font whose widths are known, and are not
+    applied if the default appearance of the field sets a text matrix.
 
     Otherwise, this implementation has most of the same limitations as the default
     implementation. Unlike the default implementation, this is implemented in Python
@@ -930,8 +938,14 @@ class ExtendedAppearanceStreamGenerator(DefaultAppearanceStreamGenerator):
         elif field.flags & FormFieldFlag.tx_comb:
             _text_appearance_combed(self.pdf, self.form, field)
         else:
-            # Fall back to the default implementation if we don't have a better one
             super().generate_text(field)
+            _fit_single_line(self.pdf, self.form, field)
+
+    def generate_choice(self, field: AcroFormField) -> None:
+        """Generate the appearance stream for a choice field."""
+        super().generate_choice(field)
+        if field.flags & FormFieldFlag.ch_combo:
+            _fit_single_line(self.pdf, self.form, field)
 
 
 # The following functions are used to generate appearance streams for text inputs. With
@@ -950,38 +964,134 @@ class ExtendedAppearanceStreamGenerator(DefaultAppearanceStreamGenerator):
 # * https://github.com/qpdf/qpdf/blob/81823f4032caefd1050bccb207d315839c1c48db/libqpdf/QPDFFormFieldObjectHelper.cc#L746
 
 
+# The size of auto-sized text when there is nothing to measure, and its largest size in
+# a multiline field
+_AUTO_FONT_SIZE = Decimal(11)
+# Auto-sized text does not get smaller than this, even if it does not fit
+_MIN_AUTO_FONT_SIZE = Decimal(4)
+# The height of a line and the distance of its text from the edges, as in QPDF
+_LINE_HEIGHT = Decimal('1.2')
+_LINE_MARGIN = Decimal(1)
+
+
+def _fit_single_line(pdf: Pdf, form: AcroForm, field: AcroFormField) -> None:
+    """Align and auto-size the single line of text that QPDF has generated.
+
+    QPDF draws the text at the left edge, and uses 11pt for an auto-sized font.
+    Everything else in its appearance stream, such as the border, is kept.
+    """
+    if not isinstance(field.default_resources, Dictionary):
+        return
+    try:
+        da_info = _DaInfo.decode_for_field(field)
+    except (LookupError, RuntimeError, TypeError, ValueError):
+        # Unlike us, QPDF does not need to know the font
+        return
+    if da_info.text_matrix is not None or da_info.font_size < 0:
+        return
+    if field.quadding not in (1, 2) and not da_info.auto_sized:
+        return
+    for annot in form.get_annotations_for_field(field):
+        appearances = annot.obj.get(Name.AP)
+        if not isinstance(appearances, Dictionary):
+            continue
+        appearance = appearances.get(Name.N)
+        if not isinstance(appearance, Stream):
+            continue
+        fitted = _fit_line_in_stream(appearance, field.quadding, da_info)
+        if fitted is not None:
+            entries = {
+                key: value
+                for key, value in appearance.stream_dict.items()
+                if key not in ('/Length', '/Filter', '/DecodeParms')
+            }
+            appearances.N = pdf.make_stream(fitted, entries)
+
+
+def _fit_line_in_stream(
+    appearance: Stream, quadding: int, da_info: _DaInfo
+) -> bytes | None:
+    """Return the content of an appearance stream of QPDF with its line fitted."""
+    bbox_array = appearance.get(Name.BBox)
+    if not isinstance(bbox_array, Array):
+        # QPDF has not filled it either
+        return None
+    bbox = Rectangle(bbox_array)
+    instructions = list(parse_content_stream(appearance))
+    # QPDF replaces what is between /Tx BMC and EMC
+    start = next(
+        (n for n, inst in enumerate(instructions) if inst.operator == Operator('BMC')),
+        None,
+    )
+    if start is None:
+        return None
+    found: dict[str, int] = {}
+    for n, inst in enumerate(instructions[start:], start):
+        if inst.operator == Operator('EMC'):
+            break
+        found[str(inst.operator)] = n
+    if not {'Tf', 'Td', 'Tj'} <= found.keys():
+        return None
+    text = bytes(cast(String, instructions[found['Tj']].operands[0]))
+    # The width at a font size of 1
+    unit_width = Decimal(da_info.font.text_width(text))
+    if unit_width <= 0:
+        return None
+    width = Decimal(bbox.width) - 2 * _LINE_MARGIN
+    x, y = (Decimal(unbox(n)) for n in instructions[found['Td']].operands)
+    font_size = da_info.font_size
+    if da_info.auto_sized:
+        font_size = _limit_auto_size(
+            Decimal(bbox.height) / _LINE_HEIGHT, width / unit_width
+        )
+        # QPDF centers the line, whose baseline is 0.4 of the font size below the middle
+        y += Decimal('0.4') * (da_info.font_size - font_size)
+        instructions[found['Tf']] = ContentStreamInstruction(
+            [da_info.font_name, font_size], Operator('Tf')
+        )
+    if quadding in (1, 2):
+        # Text that is too long starts at the left edge, whatever its alignment
+        x += max(width - unit_width * font_size, Decimal(0)) * quadding / 2
+    instructions[found['Td']] = ContentStreamInstruction([x, y], Operator('Td'))
+    return unparse_content_stream(instructions)
+
+
+def _limit_auto_size(*limits: Decimal) -> Decimal:
+    """Return the largest auto-sized font size within limits, in steps of 0.01pt."""
+    size = min(limits).quantize(Decimal('0.01'), rounding=ROUND_DOWN)
+    return max(size, _MIN_AUTO_FONT_SIZE)
+
+
 def _text_appearance_multiline(pdf: Pdf, form: AcroForm, field: AcroFormField) -> None:
-    da_info = _DaInfo.decode_for_field(field)
+    da_info = base_info = _DaInfo.decode_for_field(field)
     for annot in form.get_annotations_for_field(field):
         # There is likely only one annot, but we have to allow for multiple
         bbox = annot.rect.to_bbox()
+        if base_info.auto_sized:
+            da_info = _fit_multiline(base_info, field.value_as_string, bbox)
         with _text_stream_builder(da_info.da) as cs:
             if da_info.text_matrix is None:
                 # If there is no existing matrix, create located at the upper-right of
                 # the bbox (with allowance for the height of the text).
-                ascent = da_info.font.ascent
-                top_offset: int | Decimal
-                if ascent is None:
-                    # Fallback to full line height
-                    top_offset = da_info.line_spacing or 0
-                else:
-                    # Scale to text-space
-                    top_offset = da_info.font.convert_width(ascent, da_info.font_size)
                 cs.set_text_matrix(
                     Matrix.identity().translated(
-                        bbox.llx, Decimal(bbox.ury) - top_offset
+                        bbox.llx, Decimal(bbox.ury) - da_info.text_ascent
                     )
                 )
-            _layout_multiline_text(cs, field.value_as_string, da_info, bbox)
+            _layout_multiline_text(
+                cs, field.value_as_string, da_info, bbox, field.quadding
+            )
         _apply_appearance_stream(pdf, annot, cs, bbox, da_info)
 
 
 def _text_appearance_combed(pdf: Pdf, form: AcroForm, field: AcroFormField) -> None:
     max_length = _require_comb_max_length(_text_max_length(field))
-    da_info = _DaInfo.decode_for_field(field)
+    da_info = base_info = _DaInfo.decode_for_field(field)
     for annot in form.get_annotations_for_field(field):
         # There is likely only one annot, but we have to allow for multiple
         bbox = annot.rect.to_bbox()
+        if base_info.auto_sized:
+            da_info = _fit_combed(base_info, field.value_as_string, bbox, max_length)
         with _text_stream_builder(da_info.da) as cs:
             if da_info.text_matrix is None:
                 # If there is no existing matrix, create located at the lower-right of
@@ -997,7 +1107,9 @@ def _text_appearance_combed(pdf: Pdf, form: AcroForm, field: AcroFormField) -> N
                         bbox.llx, Decimal(bbox.lly) - bottom_offset
                     )
                 )
-            _layout_combed_text(cs, field.value_as_string, da_info, bbox, max_length)
+            _layout_combed_text(
+                cs, field.value_as_string, da_info, bbox, max_length, field.quadding
+            )
         _apply_appearance_stream(pdf, annot, cs, bbox, da_info)
 
 
@@ -1033,6 +1145,8 @@ class _DaInfo:
     word_spacing: Decimal | None = None
     line_spacing: Decimal | None = None
     text_matrix: Matrix | None = None
+    auto_sized: bool = False
+    default_da: bytes = b''  # As the file has it, if da adds the size of the font
 
     @classmethod
     def decode_for_field(cls, field: AcroFormField) -> _DaInfo:
@@ -1069,22 +1183,11 @@ class _DaInfo:
         font_family = cast(Name, font_family_obj)
         font_size: Decimal
         if font_size_obj == 0:
-            # It is allowed for the font_size to be zero, which is supposed to indicate
-            # an auto-sized font (See 12.7.4.3). This means we should evaluate the size
-            # of the actual text and scale it to fit in the bounding box. I feel like
-            # supporting this is out of scope for now, but it could be supported in the
-            # future. For now, we'll pretend it was 11pt.
-            #
-            # The size is appended as an operator of its own rather than patched into
-            # the DA's bytes. Zero is a number, not a spelling: `0.0`, `.0` and `0.00`
-            # all reach this branch, and replacing the literal b'0 Tf' in them yields
-            # 0.11, .11 and 0.011 -- text drawn at a fraction of the size the layout
-            # below is measured for. A later Tf wins, so this sets the size whatever
-            # the file wrote.
-            font_size = Decimal(11)
-            substitution = ContentStreamBuilder()
-            substitution.set_text_font(font_family, font_size)
-            da = da + b'\n' + substitution.build()
+            # It is allowed for the font_size to be zero, which indicates an auto-sized
+            # font (See 12.7.4.3). Its size depends on the text and on the bounding box,
+            # so with_font_size() sets it once they are known. Until then, pretend it is
+            # 11pt.
+            font_size = _AUTO_FONT_SIZE
         else:
             # In explicit conversion mode the operand is a pikepdf.Integer or Real,
             # which Decimal() refuses, so unbox it to an int or Decimal first.
@@ -1108,9 +1211,41 @@ class _DaInfo:
         # We could parse the DA and see if by chance we can extract custom values
         # that may be set for spacing. (I haven't seen examples of this, but it would
         # probably be more correct.)
-        leading = Decimal(font.convert_width(font.leading, font_size))
-        line_spacing = max(leading, font_size)
-        return cls(da, font, font_family, font_size, None, None, line_spacing, matrix)
+        info = cls(da, font, font_family, font_size, text_matrix=matrix)
+        info.line_spacing = info._default_line_spacing()
+        if font_size_obj == 0:
+            info.auto_sized = True
+            info.default_da = da
+            return info.with_font_size(font_size)
+        return info
+
+    @property
+    def text_ascent(self) -> Decimal:
+        """The height of a line above its baseline, in text space."""
+        ascent = self.font.ascent
+        if ascent is None:
+            # Fallback to full line height
+            return self.line_spacing or Decimal(0)
+        # Scale to text-space
+        return Decimal(self.font.convert_width(ascent, self.font_size))
+
+    def _default_line_spacing(self) -> Decimal:
+        leading = self.font.convert_width(self.font.leading, self.font_size)
+        return max(Decimal(leading), self.font_size)
+
+    def with_font_size(self, font_size: Decimal) -> _DaInfo:
+        """Return a copy for an auto-sized font, with its size set to font_size."""
+        # The size is appended as an operator of its own rather than patched into the
+        # DA's bytes. Zero is a number, not a spelling: `0.0`, `.0` and `0.00` are all
+        # auto-sized, and replacing the literal b'0 Tf' in them yields 0.11, .11 and
+        # 0.011 -- text drawn at a fraction of the size its layout is measured for. A
+        # later Tf wins, so this sets the size whatever the file wrote.
+        substitution = ContentStreamBuilder()
+        substitution.set_text_font(self.font_name, font_size)
+        info = replace(self, font_size=font_size)
+        info.da = self.default_da + b'\n' + substitution.build()
+        info.line_spacing = info._default_line_spacing()
+        return info
 
 
 @contextmanager
@@ -1164,24 +1299,38 @@ def _encode_for_display(font: SimpleFont, text: str) -> bytes:
     return b''.join(encode_char(char) or encode_char('?') for char in text)
 
 
-def _layout_multiline_text(
-    content: ContentStreamBuilder, text: str, da_info: _DaInfo, bbox: Rectangle
-) -> None:
-    r"""Lay out the given text, wrapping at the edges of the bounding box.
+def _fit_multiline(da_info: _DaInfo, text: str, bbox: Rectangle) -> _DaInfo:
+    """Shrink an auto-sized font until the wrapped text fits in the bounding box."""
+    encoded_text = _encode_for_display(da_info.font, text)
+    width, height = Decimal(bbox.width), Decimal(bbox.height)
+    font_size = _AUTO_FONT_SIZE
+    while True:
+        da_info = da_info.with_font_size(font_size)
+        lines = _wrap_text(encoded_text, da_info, width)
+        descent = da_info.font.convert_width(da_info.font.descent or 0, font_size)
+        text_height = (
+            da_info.text_ascent
+            + max(len(lines) - 1, 0) * (da_info.line_spacing or font_size)
+            - descent
+        )
+        text_width = max((_line_width(line, da_info) for line in lines), default=0)
+        if text_height <= height and text_width <= width:
+            return da_info
+        if font_size <= _MIN_AUTO_FONT_SIZE:
+            return da_info
+        font_size -= Decimal('0.5')
 
-    This layout algorithm is incomplete and somewhat rudimentary, but should produce
-    acceptable results for most common use cases.
 
-    Known issues:
+def _line_width(line: bytes, da_info: _DaInfo) -> Decimal:
+    return Decimal(
+        da_info.font.text_width(
+            line, da_info.font_size, word_spacing=da_info.word_spacing or Decimal(0)
+        )
+    )
 
-    * Does not respect field-defined alignment (quadding) and spacing.
-    * The text may overflow out the bottom of the box. We don't try to prevent this
-      currently, though a correct implementation would do so if scrolling was
-      disabled.
-    * Words which are longer than the box width may overflow out the right side.
-    * Does not allow line breaks other than at ' ' or '\n' characters.
-    * Only ASCII, WinAnsi, and MacRoman encodings are supported.
-    """
+
+def _wrap_text(text: bytes, da_info: _DaInfo, width: Decimal) -> list[bytes]:
+    """Split encoded text into lines, wrapping those that are wider than width."""
     font = da_info.font
     font_size = da_info.font_size
     # Word spacing in the PDF specification is something that is added *in addition* to
@@ -1190,14 +1339,8 @@ def _layout_multiline_text(
     word_spacing = Decimal(font.text_width(' ', font_size)) + (
         da_info.word_spacing or Decimal(0)
     )
-    # Fallback to font size if line spacing not provided
-    content.set_text_leading(da_info.line_spacing or font_size)
-    width = bbox.width
-    encoded_text = _encode_for_display(font, text)
-    for lineno, line in enumerate(encoded_text.splitlines()):
-        if lineno != 0:
-            # Manual newlines
-            content.move_cursor_new_line()
+    lines: list[bytes] = []
+    for line in text.splitlines():
         line_width: Decimal = Decimal(0)
         line_words: list[bytes] = []
         for word in line.split():
@@ -1207,21 +1350,81 @@ def _layout_multiline_text(
             # line that gets drawn, which wrapped a word that would have fit, and a
             # line with nothing on it yet wrapped to an empty line before its first
             # word. A word too long for the box still overflows to the right, as the
-            # known issues above say it does.
+            # known issues of _layout_multiline_text() say it does.
             spacing = word_spacing if line_words else Decimal(0)
             if line_words and line_width + spacing + word_len > width:
                 # Wrap if too long
-                content.show_text(b' '.join(line_words))
-                content.move_cursor_new_line()
+                lines.append(b' '.join(line_words))
                 line_width = word_len
                 line_words = [word]
             else:
                 # Append to end of current line
                 line_words.append(word)
                 line_width += spacing + word_len
-        if line_words:
-            # Show last line
-            content.show_text(b' '.join(line_words))
+        lines.append(b' '.join(line_words))
+    return lines
+
+
+def _layout_multiline_text(
+    content: ContentStreamBuilder,
+    text: str,
+    da_info: _DaInfo,
+    bbox: Rectangle,
+    quadding: int,
+) -> None:
+    r"""Lay out the given text, wrapping at the edges of the bounding box.
+
+    This layout algorithm is incomplete and somewhat rudimentary, but should produce
+    acceptable results for most common use cases.
+
+    Known issues:
+
+    * Does not respect field-defined spacing.
+    * The text may overflow out the bottom of the box. We don't try to prevent this
+      currently, though a correct implementation would do so if scrolling was
+      disabled.
+    * Words which are longer than the box width may overflow out the right side.
+    * Does not allow line breaks other than at ' ' or '\n' characters.
+    * Only ASCII, WinAnsi, and MacRoman encodings are supported.
+    """
+    # Fallback to font size if line spacing not provided
+    content.set_text_leading(da_info.line_spacing or da_info.font_size)
+    width = Decimal(bbox.width)
+    aligned = quadding in (1, 2) and da_info.text_matrix is None
+    indent = Decimal(0)
+    encoded_text = _encode_for_display(da_info.font, text)
+    for lineno, line in enumerate(_wrap_text(encoded_text, da_info, width)):
+        if lineno != 0:
+            content.move_cursor_new_line()
+        if not line:
+            continue
+        if aligned and (line_width := _line_width(line, da_info)) > 0:
+            # A new line starts below the start of the one before it
+            space = max(width - line_width, Decimal(0)) * quadding / 2
+            content.move_cursor(space - indent, 0)
+            indent = space
+        content.show_text(line)
+
+
+def _fit_combed(
+    da_info: _DaInfo, text: str, bbox: Rectangle, max_length: int | Decimal
+) -> _DaInfo:
+    """Fit an auto-sized font to the cells of a comb."""
+    font = da_info.font
+    # The widest character, at a font size of 1
+    unit_width = max(
+        (
+            Decimal(font.text_width(_encode_for_display(font, char)))
+            for char in text[: int(max_length)]
+        ),
+        default=Decimal(0),
+    )
+    if unit_width <= 0:
+        return da_info
+    cell_width = Decimal(bbox.width) / max_length
+    return da_info.with_font_size(
+        _limit_auto_size(Decimal(bbox.height) / _LINE_HEIGHT, cell_width / unit_width)
+    )
 
 
 def _layout_combed_text(
@@ -1230,6 +1433,7 @@ def _layout_combed_text(
     da_info: _DaInfo,
     bbox: Rectangle,
     max_length: int | Decimal,
+    quadding: int,
 ) -> None:
     """Lay out text, spacing characters evenly according to comb size.
 
@@ -1238,7 +1442,6 @@ def _layout_combed_text(
 
     Known issues:
 
-    * Does not respect field-defined alignment (quadding).
     * Only ASCII, WinAnsi, and MacRoman encodings are supported.
     """
     if max_length == 0:
@@ -1253,7 +1456,11 @@ def _layout_combed_text(
     comb_size = Decimal(width) / max_length
     comb_size_gs = Decimal(font.convert_width_reverse(comb_size, font_size))
     parts: list[bytes | int | float | Decimal] = []
-    last_width: Decimal = Decimal(0)
+    # Text that is centered or right-aligned leaves the first cells empty
+    empty_cells = 0
+    if quadding in (1, 2) and da_info.text_matrix is None:
+        empty_cells = (int(max_length) - len(text)) * quadding // 2
+    last_width: Decimal = -empty_cells * comb_size_gs
     for char in text:
         encoded_char = _encode_for_display(font, char)
         space_needed = (font.unscaled_char_width(encoded_char) - comb_size_gs) / 2
