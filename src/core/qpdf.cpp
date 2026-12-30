@@ -12,6 +12,7 @@
 #include <cstring>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <type_traits>
 
 #include <qpdf/Buffer.hh>
@@ -204,6 +205,21 @@ static std::string password_string(py::handle src, const char *what)
     return password;
 }
 
+// Parse the PDF. qpdf throws std::range_error, not QPDFExc, for some numbers that
+// are too large to use, which Python would see as a ValueError. The number came
+// from the file, so report a damaged PDF.
+static void process_input_source(QPDF &q,
+    std::shared_ptr<InputSource> input_source,
+    const std::string &password,
+    const std::string &description)
+{
+    try {
+        q.processInputSource(input_source, password.c_str());
+    } catch (const std::range_error &e) {
+        throw QPDFExc(qpdf_e_damaged_pdf, description, "", 0, e.what());
+    }
+}
+
 // The holder for QPDF should still be shared_ptr because the Python Pdf.pages accessor
 // needs to keep a reference to the QPDF, since users can do things like:
 //  accessor = pdf.pages
@@ -250,7 +266,7 @@ static std::shared_ptr<QPDF> open_pdf(OpaqueObject stream_arg,
             auto input_source =
                 std::shared_ptr<InputSource>(mmap_input_source.release());
             py::gil_scoped_release release;
-            q->processInputSource(input_source, password.c_str());
+            process_input_source(*q, input_source, password, description);
             success = true;
         } catch (const py::python_error &) {
             if (access_mode == access_mmap) {
@@ -278,7 +294,7 @@ static std::shared_ptr<QPDF> open_pdf(OpaqueObject stream_arg,
             input_source = std::make_shared<PythonStreamInputSource>(
                 stream, description, closing_stream);
         py::gil_scoped_release release;
-        q->processInputSource(input_source, password.c_str());
+        process_input_source(*q, input_source, password, description);
         success = true;
     }
 

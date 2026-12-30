@@ -22,6 +22,22 @@ from pikepdf import (
 )
 
 
+class TestOpenIntegerOutOfRange:
+    """An unusable number in a damaged file is an error in the PDF."""
+
+    @pytest.mark.parametrize('access_mode', ['stream', 'mmap', 'mmap_only'])
+    def test_startxref(self, outpdf, access_mode):
+        pdf = Pdf.new()
+        pdf.add_blank_page()
+        pdf.save(outpdf)
+        data = outpdf.read_bytes()
+        start = data.rindex(b'startxref')
+        outpdf.write_bytes(data[:start] + b'startxref\n' + b'1' * 40 + b'\n%%EOF\n')
+
+        with pytest.raises(PdfError, match=rf'{outpdf.name}.*overflow/underflow'):
+            Pdf.open(outpdf, access_mode=getattr(pikepdf.AccessMode, access_mode))
+
+
 @pytest.fixture
 def vera(resources):
     # A file that is not linearized

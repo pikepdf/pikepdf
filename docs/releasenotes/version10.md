@@ -72,6 +72,9 @@ the architecture notes on thread safety.
   {class}`pikepdf.NumberTree` raised `IndexError`, and `pop` of
   {class}`pikepdf.NameTree` and {class}`pikepdf.Attachments` raised
   `AttributeError`. {issue}`818`
+- {meth}`pikepdf.Pdf.open` now raises {class}`pikepdf.PdfError` when a damaged
+  PDF has a `startxref` offset too large for a 64-bit integer. It raised
+  `ValueError`.
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
 
