@@ -154,14 +154,8 @@ class Form:
             elif name in self._cache:
                 continue
             elif field.is_radio_button:
-                # QPDF does something here which is perhaps not entirely correct by the
-                # spec, and which causes issues. By the spec, a radio button group is a
-                # single field with multiple widget annotations in the Kids array. (See
-                # 12.7.5.2.4 of the 2.0 spec) However, QPDF here treats is as a group
-                # containing separate terminal fields for each button, each inheriting
-                # the same name. Fortunately, the implementation of
-                # `get_fields_with_qualified_name` seems to be correct, so we'll fall
-                # back to using that.
+                # qpdf lists each widget separately. Look up the group by name
+                # to return it once (ISO 32000-2, 12.7.5.2.4).
                 fields = self._acroform.get_fields_with_qualified_name(name)
                 if len(fields) > 1:
                     wrapped = MultipleFieldProxy([self._wrap(f, name) for f in fields])
@@ -169,8 +163,14 @@ class Form:
                     seen.add(name)
                     yield name, wrapped
                 else:
+                    if fields:
+                        field = fields[0]
+                    elif Name.T not in field.obj and field.parent.is_radio_button:
+                        # A copied widget can still point to its group even
+                        # when the group is missing from /AcroForm/Fields.
+                        field = field.parent
                     seen.add(name)
-                    yield name, self._wrap(fields[0], name)
+                    yield name, self._wrap(field, name)
             else:
                 seen.add(name)
                 yield name, self._wrap(field, name)

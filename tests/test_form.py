@@ -70,6 +70,19 @@ def test_form_items(form):
     assert isinstance(d['Group4'], RadioButtonGroup)
 
 
+def test_form_items_radio_group_outside_field_tree(form, dd0293):
+    with pytest.warns(pikepdf.PageCopyWarning):
+        dd0293.pages.extend(form.pages)
+
+    f = Form(dd0293)
+    (group,) = [field for name, field in f.items() if name == 'Group4']
+    assert group is f['Group4']
+    assert [option.on_value for option in group.options] == [
+        Name('/Choice1'),
+        Name('/Choice2'),
+    ]
+
+
 def test_text(form):
     f = Form(form)
     field = f['Text1']
