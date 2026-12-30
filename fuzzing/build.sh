@@ -9,19 +9,19 @@
 export QPDF_SOURCE_TREE="$SRC"/qpdf
 export QPDF_BUILD_LIBDIR="$QPDF_SOURCE_TREE"/build/libqpdf
 
-STUB=
-if [ "$SANITIZER" = "address" ]; then
-    STUB="$WORK"/asan_deque_stub.o
-    $CC $CFLAGS -fPIC -c "$SRC"/pikepdf/fuzzing/asan_deque_stub.c -o "$STUB"
-fi
+# Use libstdc++, not the libc++ that OSS-Fuzz asks for. Python extensions such as
+# atheris load libstdc++ into the process, and both libraries define
+# std::runtime_error and other exceptions under the same names. With libc++, an
+# exception thrown by our code was destroyed by the wrong library, which crashed
+# the fuzzer on every PDF with pages that it could open.
+export CXXFLAGS="${CXXFLAGS//-stdlib=libc++/}"
 
 # Build qpdf dependency
 cd "$QPDF_SOURCE_TREE"
 cmake -S . -B build \
     -DOSS_FUZZ=ON \
     -DBUILD_SHARED_LIBS=ON \
-    -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_SHARED_LINKER_FLAGS="$STUB"
+    -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel --target libqpdf
 
 # Build pikepdf. The image has no clang-scan-deps, which CMake needs to scan
@@ -29,7 +29,6 @@ cmake --build build --parallel --target libqpdf
 cd "$SRC"/pikepdf
 pip3 install --verbose \
     -C cmake.define.CMAKE_CXX_SCAN_FOR_MODULES=OFF \
-    -C cmake.define.CMAKE_MODULE_LINKER_FLAGS="$STUB" \
     -C cmake.define.PIKEPDF_LTO=OFF \
     -C cmake.define.PIKEPDF_RUST=OFF \
     .
