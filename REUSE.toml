@@ -93,6 +93,12 @@ SPDX-FileCopyrightText = "2004-2016 Yusuke Shinyama"
 SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
 
 [[annotations]]
+path = "third-party-licenses/adobe-core14-afm.txt"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "1985, 1987, 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated"
+SPDX-License-Identifier = "LicenseRef-license-text-verbatim"
+
+[[annotations]]
 path = [
     "REUSE.toml",
     "docs/**",

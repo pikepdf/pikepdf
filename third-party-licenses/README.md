@@ -25,21 +25,25 @@ works, redistributed in unmodified form except where noted.
 
 ## Data files in all distributions
 
-The `pikepdf.pdfa` package ships these third-party files in every sdist and
-wheel. They are data or source, not compiled code, and are redistributed
-unmodified except as noted.
+pikepdf ships these third-party files in every sdist and wheel. They are data or
+source, not compiled code, and are redistributed unmodified except as noted.
 
 | Component | File | License | Text |
 | --- | --- | --- | --- |
 | sRGB ICC profile from icc-profiles-free (Kai-Uwe Behrmann, Marti Maria, Photogamut, Graeme Gill, ColorSolutions) | `pikepdf/pdfa/data/sRGB.icc` | Zlib | [`sRGB-icc-profile.txt`](sRGB-icc-profile.txt) |
 | [veraPDF validation profiles](https://github.com/veraPDF/veraPDF-validation-profiles) rules, Copyright © veraPDF Consortium | `pikepdf/pdfa/data/verapdf_rules.json` | CC-BY-4.0 | [`CC-BY-4.0-veraPDF.txt`](CC-BY-4.0-veraPDF.txt) |
 | [pdfminer.six](https://github.com/pdfminer/pdfminer.six) Latin encoding table (Yusuke Shinyama) | `pikepdf/pdfa/_latin_enc.py` | MIT | [`pdfminer.six.txt`](pdfminer.six.txt) |
+| Glyph widths from the AFM files of the 14 PDF core fonts, Copyright © Adobe Systems Incorporated | `pikepdf/_font_metrics.py` | APAFML | [`adobe-core14-afm.txt`](adobe-core14-afm.txt) |
 
 `verapdf_rules.json` contains the rule identifiers, descriptions, test
 expressions and error messages of the veraPDF validation profiles. The content
 was converted from the profile XML to JSON and reorganized by rule id; the rule
 text is otherwise unchanged. The veraPDF Consortium does not endorse pikepdf or
 its PDF/A validator.
+
+`_font_metrics.py` contains the widths of the Latin glyphs of Helvetica, Times and
+Courier. They were extracted from the AFM files and reorganized by character; the
+AFM files themselves are not included.
 
 ## Which components are in which wheel
 
