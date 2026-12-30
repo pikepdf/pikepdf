@@ -10,7 +10,12 @@ from fuzz_helpers import EnhancedFuzzedDataProvider
 
 with atheris.instrument_imports(exclude=['pikepdf.settings']):
     import pikepdf
-    from pikepdf import PdfError  # type: ignore
+    from pikepdf import PdfError, settings  # type: ignore
+
+# qpdf does not limit the memory used to decode a stream unless asked to, so a
+# tiny file can request gigabytes and exceed the fuzzer's own memory limit.
+# Decoding that much data also takes a long time without reaching new code.
+MAX_DECODE_MEMORY = 512 * 1024 * 1024
 
 
 @contextmanager
@@ -39,6 +44,13 @@ def TestOneInput(data):
 
 
 def main():
+    settings.set_qpdf_limits(
+        dct_max_memory=MAX_DECODE_MEMORY,
+        flate_max_memory=MAX_DECODE_MEMORY,
+        png_max_memory=MAX_DECODE_MEMORY,
+        run_length_max_memory=MAX_DECODE_MEMORY,
+        tiff_max_memory=MAX_DECODE_MEMORY,
+    )
     atheris.Setup(sys.argv, TestOneInput)
     atheris.Fuzz()
 
