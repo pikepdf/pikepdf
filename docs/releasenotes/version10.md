@@ -86,6 +86,12 @@ the architecture notes on thread safety.
   raises {class}`pikepdf.PdfError` when it is opened or its pages are used. It
   raised {class}`pikepdf.exceptions.QpdfRuntimeError`, so code that catches that
   or `RuntimeError` for this case must catch `PdfError` instead.
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` for a font that has `/Differences`
+  but no `/BaseEncoding`, such as the Helvetica font that Acrobat adds to forms.
+  It could not find the micro sign, which these fonts name `/mu`, so a multiline
+  or combed text field showed `5 µm` as `5 ?m`. The same applied to the
+  no-break space (`/space`), the soft hyphen (`/hyphen`) and the increment sign
+  (`/Delta`).
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
 
