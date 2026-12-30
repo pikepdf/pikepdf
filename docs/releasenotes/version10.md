@@ -16,12 +16,59 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
-## v10.20.2
+## v10.21.0
 
+- {meth}`pikepdf.PdfImage.as_pil_image` now returns JPEG images in the colours
+  that PDF viewers show. **This changes the result for CMYK JPEGs**: one without a
+  `/Decode` array that reverses it used to come out as a negative. Code that
+  reverses these colours itself must no longer do so. The `format` attribute of
+  the returned CMYK image is now `None` instead of `'JPEG'`. `/Decode` was also
+  ignored for grayscale and RGB JPEGs, and is now applied;
+  {meth}`pikepdf.PdfImage.extract_to` returns a `.png` for those images.
+  `extract_to` still copies a CMYK JPEG as it is. {issue}`811`
+- Fixed extraction of images with a 16-bit grayscale soft mask or a masked
+  16-bit grayscale base image. Intermediate levels of opacity and gray were
+  clipped to fully opaque or white. {issue}`812`
 - Fixed extracting inline images that are stencil masks (`/IM true`).
   {meth}`pikepdf.PdfInlineImage.as_pil_image`,
   {meth}`pikepdf.PdfInlineImage.extract_to` and
-  {meth}`pikepdf.PdfInlineImage.read_bytes` raised `StopIteration`.
+  {meth}`pikepdf.PdfInlineImage.read_bytes` raised `StopIteration`. {issue}`814`
+- Ghostscript now displays multiline and combed text fields filled with
+  {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. It showed them as
+  blank because pikepdf wrote `/Type` and `/Subtype` as strings instead of names.
+  {issue}`813`
+- Fixed filling a multiline or combed text field with a character that the
+  field's font cannot encode, when using
+  {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. This raised an
+  exception after the field's value was already set, or left the character out.
+  The character is now drawn as `?`, as in single-line fields; the value itself
+  is unchanged. {issue}`808`
+- {meth}`pikepdf.form.Form.items` no longer raises `IndexError` when a page
+  has radio buttons whose group is missing from the form's field tree.
+  {issue}`817`
+- Fixed {meth}`pikepdf.canvas.SimpleFont.unscaled_char_width` raising
+  `IndexError` for a character with no mapping in the font's encoding, and for
+  an empty string. The width is now zero, consistent with
+  {meth}`pikepdf.canvas.SimpleFont.text_width`. {issue}`807`
+- Fixed {meth}`pikepdf.canvas.Canvas.to_pdf` resetting the graphics state of the
+  live canvas, so drawing after a preview keeps its transform and styles.
+  {issue}`809`
+- Fixed setting {attr}`pikepdf.OutlineItem.destination` or
+  {attr}`pikepdf.OutlineItem.action` to `None`, which left `/Dest` or `/A` in the
+  file, so the bookmark still led to the same place. {issue}`816`
+- Fixed `str()` of an {class}`pikepdf.OutlineItem` raising an exception when its
+  destination does not lead to a page of the document, such as a bookmark to a
+  deleted page, and when its destination was given as a Python `str`.
+  {issue}`810`
+- When {meth}`pikepdf.Pdf.add_pages_from` copies a page more than once, named
+  destinations in links now lead to the first copy, matching bookmarks.
+  {issue}`821`
+- Fixed looking up a missing key with a default. `get`, `pop` and `setdefault` of
+  {class}`pikepdf.NumberTree` raised `IndexError`, and `pop` of
+  {class}`pikepdf.NameTree` and {class}`pikepdf.Attachments` raised
+  `AttributeError`. {issue}`818`
+- Documented how to overlay pages as layers that a PDF viewer can show and hide.
+  {issue}`406`
 
 ## v10.20.1
 
@@ -55,9 +102,6 @@ the architecture notes on thread safety.
 
 ## v10.20.0
 
-- Fixed `Canvas.to_pdf()` resetting the graphics state of the live canvas,
-  so subsequent drawing now retains its transform and styles after a preview.
-
 - pikepdf now has a built-in decoder for JBIG2 images, based on
   [hayro-jbig2](https://github.com/LaurenzV/hayro), and binary wheels no longer
   need the external program jbig2dec. The new decoder supports parts of the
@@ -74,15 +118,10 @@ the architecture notes on thread safety.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
-- {meth}`pikepdf.form.Form.items` no longer raises `IndexError` when a page
-  has radio buttons whose group is missing from the form's field tree.
 - {meth}`pikepdf.Object.get`, {meth}`pikepdf.Page.get`, `Object.get_raw` and the
   typed getters such as `Object.get_int` are now several times faster when the key
   or path does not exist, and so is testing whether an object contains a
   {class}`pikepdf.NamePath`.
-- Ghostscript now displays multiline and combed text fields filled with
-  {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. It showed them as
-  blank because pikepdf wrote `/Type` and `/Subtype` as strings instead of names.
 - Fixed extracting CCITT fax images that have a palette (an `/Indexed` colour
   space). {meth}`pikepdf.PdfImage.as_pil_image` and
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
@@ -130,9 +169,6 @@ the architecture notes on thread safety.
   (RFC 3987), so `https://example.com/ñ` is stored as
   `https://example.com/%C3%B1`. An existing `/URI` that holds UTF-8 bytes is
   now read correctly.
-- Fixed `str()` of an {class}`pikepdf.OutlineItem` raising an exception when its
-  destination does not lead to a page of the document, such as a bookmark to a
-  deleted page, and when its destination was given as a Python `str`.
 
 ## v10.19.0
 
