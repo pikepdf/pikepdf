@@ -17,6 +17,11 @@ with atheris.instrument_imports(exclude=['pikepdf.settings']):
 # Decoding that much data also takes a long time without reaching new code.
 MAX_DECODE_MEMORY = 512 * 1024 * 1024
 
+# While decoding run lengths, qpdf compares its limit to the size of the input,
+# and only checks the output when it is complete. Two bytes of input can produce
+# 128 bytes of output, so allow for that expansion.
+MAX_RUN_LENGTH_INPUT = MAX_DECODE_MEMORY // 64
+
 
 @contextmanager
 def silence():
@@ -49,7 +54,7 @@ def main():
         dct_max_memory=MAX_DECODE_MEMORY,
         flate_max_memory=MAX_DECODE_MEMORY,
         png_max_memory=MAX_DECODE_MEMORY,
-        run_length_max_memory=MAX_DECODE_MEMORY,
+        run_length_max_memory=MAX_RUN_LENGTH_INPUT,
         tiff_max_memory=MAX_DECODE_MEMORY,
     )
     atheris.Setup(sys.argv, TestOneInput)
