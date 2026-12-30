@@ -137,8 +137,38 @@ version) when you complete a feature or fix, following the existing structure.
 - Before requesting review, make sure `uv run pytest`,
   `uv run python -m mypy src`, and the ruff and clang-format checks all pass.
 
-By contributing you agree that your contributions are licensed under the
-project's MPL-2.0 license.
+## Licensing
+
+The license of a file depends on what it is for:
+
+| Material | License | Why |
+|---|---|---|
+| Code: the library, its bindings and its build scripts | MPL-2.0 | Anyone may use pikepdf in any software. Those who distribute a modified version must share their changes to its files. |
+| Documentation | CC-BY-SA-4.0 | A code license is ambiguous when applied to prose. |
+| Everything else, including test code, test resources and configuration | CC0-1.0 | Tests illustrate reusable patterns, so anyone may copy them for any purpose. |
+
+**By opening a pull request, you agree to license your contribution this way.**
+
+Some older files have a different license. The SPDX header of a file, or its
+entry in `REUSE.toml`, says which license applies.
+
+Give each new file an SPDX header with your name and the license from the table.
+If the file cannot hold a comment, such as a PDF, add it to `REUSE.toml`. Check
+the result with `uvx reuse lint`.
+
+### Test resources
+
+Add new test files sparingly. Prefer a test that generates a file containing
+the issue when it runs, for example with `Pdf.new()`. This keeps the repository
+small, shows exactly what the test depends on, and avoids licensing questions.
+
+If you must add a file that someone else made:
+
+- We can only accept it under the license it already has. You cannot relicense
+  it as CC0-1.0.
+- That license must allow us to redistribute the file. A PDF found on the web or
+  attached to an issue usually has no such license.
+- Record its author, license and source in `REUSE.toml`.
 
 ## AI-assisted contributions 🤖
 

@@ -55,7 +55,15 @@ Where possible, we implement features in Python, unless qpdf provides them.
 
 ## Tests
 
-New features should come with tests that confirm their correctness.
+New features should come with tests that confirm their correctness. Prefer to
+generate a test file when the test runs over adding one to the repository.
+
+## Licensing
+
+Code is licensed under MPL-2.0, documentation under CC-BY-SA-4.0, and everything
+else, including test code, under CC0-1.0. By opening a pull request you agree to
+license your contribution this way. See [CONTRIBUTING.md](https://github.com/pikepdf/pikepdf/blob/main/CONTRIBUTING.md#licensing)
+for details, including the rules for test files that already have a license.
 
 ## New dependencies
 
