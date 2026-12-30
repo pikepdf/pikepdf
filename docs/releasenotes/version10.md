@@ -16,6 +16,45 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.2
+
+- Fixed the colours of JPEG images from {meth}`pikepdf.PdfImage.as_pil_image`.
+  A CMYK JPEG came out as a negative, unless a `/Decode` array reverses it, and
+  `/Decode` was ignored for grayscale and RGB. {meth}`pikepdf.PdfImage.extract_to`
+  now applies `/Decode` to grayscale and RGB JPEGs too, and returns a `.png` for
+  them. It still copies a CMYK JPEG as it is. Code that reverses these colours
+  itself must no longer do so.
+
+## v10.20.1
+
+- Security: {func}`pikepdf.sanitize.remove_attachments` kept some embedded
+  files, so a document could still hold them after it was sanitized. It missed
+  `/AF` associated files of objects stored directly inside another object, such
+  as an annotation or structure element that is not an indirect object;
+  associated files of marked content; and FileAttachment annotations that are
+  not listed in the `/Annots` of a page.
+- Security: {func}`pikepdf.sanitize.remove_javascript`,
+  {func}`pikepdf.sanitize.remove_external_access` and
+  {func}`pikepdf.sanitize.remove_multimedia` kept actions stored where the PDF
+  specification does not put them but PDFium or PDF.js still finds them. Examples
+  are a form field that `/AcroForm` does not list, `/Annots` or `/AA` on a page
+  tree node, an array of actions in place of one action, and a stream in place
+  of a dictionary. `remove_external_access` also missed the former URI action
+  that a link annotation can keep in `/PA`.
+- The matching steps of {class}`pikepdf.sanitize.Sanitizer` have the same fixes.
+- Clarified that {func}`pikepdf.sanitize.remove_attachments` concerns the files
+  that PDF viewers present as attached documents. Files embedded for multimedia
+  are removed by {func}`pikepdf.sanitize.remove_multimedia`, and files that
+  actions refer to by {func}`pikepdf.sanitize.remove_external_access`.
+- Security: fixed a use-after-free of a {class}`pikepdf.Pdf` that was destroyed
+  while its {attr}`pikepdf.Pdf.attachments`, its {attr}`pikepdf.Pdf.acroform`, or
+  a {class}`pikepdf.AcroForm`, {class}`pikepdf.NameTree` or
+  {class}`pikepdf.NumberTree` made from it was still in use, as in
+  `pikepdf.open(...).attachments.keys()`. This usually crashed the interpreter,
+  and the memory that was misused could hold data from a PDF. These objects now
+  keep their `Pdf` alive. Programs that keep the `Pdf` in a variable or a `with`
+  block for as long as they use these objects were not affected.
+
 ## v10.20.0
 
 - pikepdf now has a built-in decoder for JBIG2 images, based on
@@ -25,6 +64,12 @@ the architecture notes on thread safety.
   that jbig2dec partly decoded may now raise
   {class}`pikepdf.DataDecodingError`. To keep using jbig2dec, call
   `pikepdf.jbig2.set_decoder(pikepdf.jbig2.JBIG2Decoder())`.
+- Binary wheels for glibc-based Linux now require glibc 2.28 or newer, the
+  baseline of the `manylinux_2_28` images that build them. Earlier wheels also
+  installed on glibc 2.26 (aarch64) and 2.27 (x86_64). The built-in JBIG2
+  decoder caused this: it links Rust's standard library, which refers to
+  `statx`, added in glibc 2.28. On older systems, pip will try to build pikepdf
+  from source.
 - Building from source with the built-in JBIG2 decoder requires Rust 1.92 or
   newer. Without it, pikepdf is built without the decoder and uses jbig2dec as
   before. See {ref}`source-build-rust`.
@@ -37,15 +82,6 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.extract_to` ignored the palette, so an image whose
   palette lists white first came out as a negative, and one with other colours
   came out black and white.
-- Fixed the colours of JPEG images from {meth}`pikepdf.PdfImage.as_pil_image`.
-  A CMYK JPEG came out as a negative, unless a `/Decode` array reverses it, and
-  `/Decode` was ignored for grayscale and RGB. {meth}`pikepdf.PdfImage.extract_to`
-  now applies `/Decode` to grayscale and RGB JPEGs too, and returns a `.png` for
-  them. It still copies a CMYK JPEG as it is. Code that reverses these colours
-  itself must no longer do so.
-
-## v10.19.1
-
 - Fixed {attr}`pikepdf.Page.label` for page numbers above 27 written in letters
   (`/S /A` or `/S /a`). pikepdf counted AA, AB, AC, like the columns of a
   spreadsheet, but the PDF specification (ISO 32000-2, Table 161) repeats one
@@ -173,7 +209,7 @@ the architecture notes on thread safety.
   JPEG 2000 that actually held EPS was opened by Pillow's EPS plugin, which
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
-  PNG or PBM.
+  PNG or PBM. Thanks @AliAAlMousa for the report.
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when

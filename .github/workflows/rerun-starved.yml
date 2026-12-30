@@ -7,7 +7,15 @@ name: Rerun jobs that got no runner
 # This can be removed when that no longer happens. See
 # docs/references/build_process.md.
 
+# GitHub starts scheduled workflows late or not at all, so the schedule is only a
+# fallback for the workflow_run trigger. That trigger also fires for builds that
+# this workflow restarted. It has a write token even for pull requests from
+# forks, so never check out or run the pull request's code here.
+
 on:
+  workflow_run:
+    workflows: ["Build and upload to PyPI"]
+    types: [completed]
   schedule:
     - cron: "11,41 * * * *"
   workflow_dispatch: {}
@@ -19,17 +27,25 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}
+  # Don't make manual runs wait for one that is in its delay.
+  group: ${{ github.workflow }}-${{ github.event_name }}
 
 jobs:
   rerun:
-    if: github.repository == 'pikepdf/pikepdf'
+    if: >-
+      github.repository == 'pikepdf/pikepdf'
+      && (github.event_name != 'workflow_run'
+      || github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Rerun starved jobs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 bin/rerun_starved_jobs.py "$GITHUB_REPOSITORY" build.yml
+          # Seconds. Retrying at once would use up the attempts too quickly.
+          DELAY: ${{ github.event_name == 'workflow_run' && 1800 || 0 }}
+        run: |
+          python3 bin/rerun_starved_jobs.py --delay "$DELAY" \
+            "$GITHUB_REPOSITORY" build.yml

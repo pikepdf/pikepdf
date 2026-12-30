@@ -112,10 +112,13 @@ cancels a job that waits too long for one, which makes the whole run fail and
 skips staging the release artifacts. No other runner label avoids this:
 `macos-latest` is short of machines too, and would build for a newer macOS.
 
-To cope, `build.yml` skips outdated commits, and `rerun-starved.yml` looks every
-half hour for runs that failed only for lack of a runner and reruns those jobs,
-up to 8 attempts per run. It does not touch runs with a real failure. Remove
-that workflow and `bin/rerun_starved_jobs.py` once the shortage is over.
+To cope, `build.yml` skips outdated commits, and `rerun-starved.yml` reruns jobs
+of runs that failed only for lack of a runner, up to 8 attempts per run. It
+starts when a build finishes and waits half an hour before it reruns anything.
+It also runs on a schedule, as a fallback, but GitHub skips many scheduled runs.
+To retry at once, use `gh workflow run rerun-starved.yml`. It does not touch runs
+with a real failure. Remove that workflow and `bin/rerun_starved_jobs.py` once
+the shortage is over.
 
 ## Historical decisions
 

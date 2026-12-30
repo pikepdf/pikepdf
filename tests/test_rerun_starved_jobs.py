@@ -147,3 +147,38 @@ def test_dry_run_changes_nothing(capsys):
     script.rerun_starved(github, 'build.yml', dry_run=True)
     assert github.posts == []
     assert 'https://example.com/1' in capsys.readouterr().out
+
+
+def test_delay_waits_before_rerun(monkeypatch):
+    github = FakeGitHub()
+    slept = []
+
+    def sleep(seconds):
+        assert github.posts == []
+        slept.append(seconds)
+
+    monkeypatch.setattr(script.time, 'sleep', sleep)
+    script.rerun_starved(github, 'build.yml', delay=1800)
+    assert slept == [1800]
+    assert github.posts == RERUN
+
+
+def test_no_delay_when_nothing_to_rerun(monkeypatch):
+    def sleep(seconds):
+        raise AssertionError('should not wait')
+
+    monkeypatch.setattr(script.time, 'sleep', sleep)
+    github = FakeGitHub(linux='failure')
+    script.rerun_starved(github, 'build.yml', delay=1800)
+    assert github.posts == []
+
+
+def test_run_restarted_during_delay_is_left_alone(monkeypatch):
+    github = FakeGitHub()
+
+    def sleep(seconds):
+        github.run |= {'status': 'in_progress', 'conclusion': None}
+
+    monkeypatch.setattr(script.time, 'sleep', sleep)
+    script.rerun_starved(github, 'build.yml', delay=1800)
+    assert github.posts == []

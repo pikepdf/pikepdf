@@ -33,7 +33,7 @@ from __future__ import annotations
 import functools
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from pikepdf._core import ObjectSet
+from pikepdf._core import ObjectSet, _holders, _possible_actions
 from pikepdf._explicit_conv import explicit_conversion
 from pikepdf.objects import Array, Dictionary, Name, Stream
 
@@ -91,6 +91,11 @@ _MULTIMEDIA_SUBTYPES = frozenset(
 _CATALOG_SCRIPT_EVENTS = frozenset({Name.WC, Name.WS, Name.DS, Name.WP, Name.DP})
 _FIELD_SCRIPT_EVENTS = frozenset({Name.K, Name.F, Name.V, Name.C})
 
+# Entries that hold an action: a document's /OpenAction, the /A of annotations
+# and outline items, the /NA and /PA of navigation nodes, and the /PA of a link
+# annotation, which keeps a URI action that another action replaced.
+_ACTION_SLOTS = (Name.OpenAction, Name.A, Name.NA, Name.PA)
+
 # Media-bearing annotation subtypes mapped to the entries that reference their
 # (possibly embedded or external) media, stripped when defanging.
 _MEDIA_ANNOT_KEYS: dict[Name, tuple[Name, ...]] = {
@@ -105,6 +110,14 @@ _MEDIA_ANNOT_KEYS: dict[Name, tuple[Name, ...]] = {
 # explicit mode every value read is a pikepdf.Object, so a scalar where a
 # dictionary belongs fails an isinstance check instead of arriving as a Python
 # int or bool that lacks the object interface.
+#
+# The entries to remove are looked for in every dictionary of the document,
+# direct or indirect, rather than by following the paths where the PDF
+# specification puts them. Viewers find some in other places: PDF.js reads
+# /Annots and /AA from the ancestors of a page, and PDFium reads /AA from the
+# /Parent of a widget whether or not /AcroForm lists that field. PDFium also
+# accepts a stream wherever a dictionary belongs, so a stream is treated here
+# as the dictionary it has.
 
 
 # Guard against pathological /Next chains, such as those built from inline
@@ -128,18 +141,18 @@ def _all_pages(pdf: Pdf) -> Iterator[Object]:
             yield page.obj
 
     names = pdf.Root.get(Name.Names)
-    if not isinstance(names, Dictionary):
+    if not isinstance(names, (Dictionary, Stream)):
         return
     stack = [names.get(Name.Templates), names.get(Name.Pages)]
     while stack:
         node = stack.pop()
-        if not isinstance(node, Dictionary) or not visited.add(node):
+        if not isinstance(node, (Dictionary, Stream)) or not visited.add(node):
             continue
         # Read the tree directly: a damaged one must not hide its pages.
         entries = node.get(Name.Names)
         if isinstance(entries, Array):
             for entry in entries:
-                if isinstance(entry, Dictionary) and visited.add(entry):
+                if isinstance(entry, (Dictionary, Stream)) and visited.add(entry):
                     yield entry
         kids = node.get(Name.Kids)
         if isinstance(kids, Array):
@@ -194,6 +207,20 @@ def _strip_embedded_script(action: Object, targets: frozenset[Name]) -> None:
         return
     if Name.JS in action:
         del action[Name.JS]
+
+
+def _hides_targeted_action(value: Object, targets: frozenset[Name]) -> bool:
+    """Return True if a malformed slot value leads to an action to remove.
+
+    For a slot that holds something other than an action dictionary, such as an
+    array of actions or a dictionary with /Next but no /S. PDF.js runs the
+    actions it finds in these.
+    """
+    return any(
+        action.get(Name.S) in targets
+        or (Name.JavaScript in targets and Name.JS in action)
+        for action in _possible_actions(value)
+    )
 
 
 def _as_actions(next_obj: Object) -> list[Object]:
@@ -298,11 +325,18 @@ def _neutralize_slot(
 
     If the action's subtype is targeted it is removed and the survivors of its
     own /Next chain take the slot, or the slot is deleted if *hoist* is False;
-    otherwise the chain is pruned in place.
+    otherwise the chain is pruned in place. A slot that holds anything but an
+    action is deleted if a targeted action can be reached from it, and is
+    otherwise left alone: /OpenAction may be a destination, and the /A of a
+    structure element holds attributes.
     """
     action = holder.get(key)
-    if action is None or not _is_action_dict(action):
-        return  # e.g. /OpenAction holding a destination array
+    if action is None:
+        return
+    if not _is_action_dict(action):
+        if _hides_targeted_action(action, targets):
+            del holder[key]
+        return
     _strip_embedded_script(action, targets)
     targeted = _is_targeted_action(action, targets)
     if targeted and not hoist:
@@ -331,7 +365,7 @@ def _neutralize_additional_actions(
     The /AA dictionary is dropped if it becomes empty.
     """
     aa = holder.get(Name.AA)
-    if not isinstance(aa, Dictionary):
+    if not isinstance(aa, (Dictionary, Stream)):
         return
     for event_key in list(aa.keys()):
         event = Name(event_key)
@@ -341,107 +375,15 @@ def _neutralize_additional_actions(
 
 
 def _sanitize_actions(pdf: Pdf, targets: frozenset[Name]) -> None:
-    """Walk all known action-holder slots and neutralize targeted actions."""
-    root = pdf.Root
-
-    # Document catalog.
-    _neutralize_slot(root, Name.OpenAction, targets)
-    _neutralize_additional_actions(root, targets, _CATALOG_SCRIPT_EVENTS)
-
-    # Pages and their annotations.
-    for pobj in _all_pages(pdf):
-        _neutralize_additional_actions(pobj, targets)
-        _neutralize_navigation_nodes(pobj, targets)
-        annots = pobj.get(Name.Annots)
-        if isinstance(annots, Array):
-            for annot in annots:
-                if not isinstance(annot, Dictionary):
-                    continue
-                _neutralize_slot(annot, Name.A, targets)
-                _neutralize_additional_actions(annot, targets, _FIELD_SCRIPT_EVENTS)
-
-    # Interactive form fields.
-    _neutralize_field_tree(root, targets)
-
-    # Document outline (bookmarks): each item may carry an /A action.
-    _neutralize_outlines(root, targets)
-
-
-def _neutralize_navigation_nodes(page: Object, targets: frozenset[Name]) -> None:
-    """Neutralize targeted actions on *page*'s sub-page navigation nodes.
-
-    /PresSteps is the first of a doubly linked list of navigation nodes. Each
-    may hold an action to perform when the user steps forward (/NA) or
-    backward (/PA) in a presentation.
-
-    See ISO 32000-2:2020, Table 165 (ISO 32000-1:2008, 12.4.4.2, Table 163).
-    """
-    visited = ObjectSet()
-    stack = [page.get(Name.PresSteps)]
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, (Dictionary, Stream)):
-            continue
-        if not visited.add(node):
-            continue
-        _neutralize_slot(node, Name.NA, targets)
-        _neutralize_slot(node, Name.PA, targets)
-        stack.append(node.get(Name.Next))
-        stack.append(node.get(Name.Prev))
-
-
-def _neutralize_field_tree(root: Object, targets: frozenset[Name]) -> None:
-    """Neutralize targeted actions on every node of the AcroForm field tree.
-
-    Walks /AcroForm/Fields and every /Kids array directly, rather than
-    relying on qpdf's form helper, which only reports terminal fields that
-    have a widget annotation on a page. This reaches field dictionaries that
-    are split from their widgets, hidden fields with no widget at all (e.g.
-    calculation helpers), and widgets that appear on no page. Widget /A is
-    neutralized too; the page walk covers only widgets that appear on a page.
-    """
-    acroform = root.get(Name.AcroForm)
-    if not isinstance(acroform, Dictionary):
-        return
-    fields = acroform.get(Name.Fields)
-    if not isinstance(fields, Array):
-        return
-    visited = ObjectSet()
-    stack = list(fields)
-    while stack:
-        node = stack.pop()
-        if not isinstance(node, Dictionary):
-            continue
-        if not visited.add(node):
-            continue
-        _neutralize_slot(node, Name.A, targets)
-        _neutralize_additional_actions(node, targets, _FIELD_SCRIPT_EVENTS)
-        kids = node.get(Name.Kids)
-        if isinstance(kids, Array):
-            stack.extend(kids)
-
-
-def _neutralize_outlines(root: Object, targets: frozenset[Name]) -> None:
-    """Neutralize targeted /A actions on every document outline item.
-
-    Walks the outline tree via /First and /Next, descending into /First for
-    children, with an objgen-based visited set to break cyclic or malformed
-    sibling/child links.
-    """
-    outlines = root.get(Name.Outlines)
-    if not isinstance(outlines, Dictionary):
-        return
-    visited = ObjectSet()
-    stack = [outlines.get(Name.First)]
-    while stack:
-        item = stack.pop()
-        if not isinstance(item, (Dictionary, Stream)):
-            continue
-        if not visited.add(item):
-            continue
-        _neutralize_slot(item, Name.A, targets)
-        stack.append(item.get(Name.Next))
-        stack.append(item.get(Name.First))
+    """Neutralize targeted actions in every action slot of the document."""
+    pages = ObjectSet(_all_pages(pdf))
+    for holder in _holders(pdf, [str(key) for key in (*_ACTION_SLOTS, Name.AA)]):
+        for key in _ACTION_SLOTS:
+            _neutralize_slot(holder, key, targets)
+        script_events = _CATALOG_SCRIPT_EVENTS | _FIELD_SCRIPT_EVENTS
+        if holder in pages or holder.get(Name.Type) == Name.Pages:
+            script_events = frozenset()
+        _neutralize_additional_actions(holder, targets, script_events)
 
 
 @explicit_conversion()
@@ -501,7 +443,7 @@ def remove_javascript(pdf: Pdf) -> None:
 def _drop_named_javascript(pdf: Pdf) -> None:
     """Drop the document-level ``/Root/Names/JavaScript`` name tree."""
     names = pdf.Root.get(Name.Names)
-    if isinstance(names, Dictionary) and Name.JavaScript in names:
+    if isinstance(names, (Dictionary, Stream)) and Name.JavaScript in names:
         del names[Name.JavaScript]
 
 
@@ -513,12 +455,20 @@ def remove_attachments(pdf: Pdf) -> None:
     Clears the ``/Root/Names/EmbeddedFiles`` name tree (the
     :attr:`pikepdf.Pdf.attachments` mapping) and removes ``/AF`` (associated
     files) references from every object that carries one — the catalog, pages,
-    annotations, XObjects, structure elements, and so on (PDF 2.0 14.13). As a
-    precaution, an ``/AF`` reference is only removed if it points to an embedded
-    file specification (one with an ``/EF`` entry), so an unrelated key that
-    happens to be named ``/AF`` is left untouched. FileAttachment annotations
-    are defanged by removing their embedded ``/FS`` file specification; the
-    annotation itself is retained so page geometry is unchanged.
+    annotations, XObjects, structure elements, and so on — and from the property
+    lists of marked content, which may use ``/MCAF`` (ISO 32000-2:2020, 14.13).
+    As a precaution, a reference is only removed if it points to an embedded
+    file specification (one with an ``/EF`` or ``/RF`` entry), so an unrelated
+    key that happens to be named ``/AF`` is left untouched. FileAttachment
+    annotations are defanged by removing their embedded ``/FS`` file
+    specification; the annotation itself is retained so page geometry is
+    unchanged.
+
+    This function concerns the files that PDF viewers normally present to the
+    user as attached documents. A PDF can also embed files for its own use, and
+    these are kept: use :func:`remove_multimedia` for the media of multimedia
+    actions and annotations, and :func:`remove_external_access` for a file that
+    an action such as ``/Launch`` or ``/GoToR`` refers to.
 
     Embedded files can be integral to a document, especially in digital-signing
     workflows, so remove them deliberately.
@@ -529,52 +479,63 @@ def remove_attachments(pdf: Pdf) -> None:
     Args:
         pdf: The PDF to modify in place.
     """
-    # /AF (associated files) references may be attached to the catalog, pages,
-    # annotations, graphics objects, structure elements, XObjects, or DParts
-    # (PDF 2.0 14.13). Sweep every object so none is missed. This runs before
-    # clearing attachments, while the file specifications still carry their /EF
-    # entries, so the embedded-payload guard below can see them. As a precaution
-    # against unrelated keys that happen to be named /AF, only references that
-    # actually point to an embedded file (an /EF entry) are removed.
-    for obj in pdf.objects:
-        if isinstance(obj, (Dictionary, Stream)) and _af_holds_embedded_file(
-            obj.get(Name.AF)
-        ):
-            del obj[Name.AF]
+    # This runs before clearing attachments, while the file specifications still
+    # carry the entries that _is_embedded_file_spec() looks for.
+    for holder in _holders(pdf, ['/AF', '/MCAF', '/Properties', '/FS']):
+        for key in (Name.AF, Name.MCAF):
+            if _af_holds_embedded_file(holder.get(key)):
+                del holder[key]
+        _empty_associated_file_properties(holder.get(Name.Properties))
+        # Defang FileAttachment annotations: drop their /FS file specification
+        # but keep the annotation so page geometry is unchanged.
+        if holder.get(Name.Subtype) == Name.FileAttachment and Name.FS in holder:
+            del holder[Name.FS]
 
     pdf.attachments.clear()
 
     # Belt and suspenders: drop the name tree key itself, in case an
     # associated-files-only embed isn't enumerated by the mapping above.
     names = pdf.Root.get(Name.Names)
-    if isinstance(names, Dictionary) and Name.EmbeddedFiles in names:
+    if isinstance(names, (Dictionary, Stream)) and Name.EmbeddedFiles in names:
         del names[Name.EmbeddedFiles]
 
-    # Defang FileAttachment annotations: drop their /FS file specification but
-    # keep the annotation so page geometry is unchanged.
-    for page in _all_pages(pdf):
-        annots = page.get(Name.Annots)
-        if isinstance(annots, Array):
-            for annot in annots:
-                if not isinstance(annot, Dictionary):
-                    continue
-                if annot.get(Name.Subtype) == Name.FileAttachment and Name.FS in annot:
-                    del annot[Name.FS]
+
+def _is_embedded_file_spec(spec: Object | None) -> bool:
+    """Return True if *spec* is a file specification that embeds a file.
+
+    The file is in /EF, and files related to it are in /RF.
+    """
+    return isinstance(spec, (Dictionary, Stream)) and (
+        Name.EF in spec or Name.RF in spec
+    )
 
 
 def _af_holds_embedded_file(af: Object | None) -> bool:
     """Return True if an /AF value points to an embedded-file specification.
 
-    /AF normally holds an array of file specification dictionaries; an embedded
-    associated file carries the payload in an /EF entry. A direct (non-array)
-    file spec is tolerated for robustness. Returning False for anything else
-    avoids stripping unrelated keys that merely happen to be named /AF.
+    /AF normally holds an array of file specification dictionaries. A direct
+    (non-array) file spec is tolerated for robustness. Returning False for
+    anything else avoids stripping unrelated keys that merely happen to be
+    named /AF.
     """
     candidates = af if isinstance(af, Array) else [af]
-    return any(
-        isinstance(spec, (Dictionary, Stream)) and Name.EF in spec
-        for spec in candidates
-    )
+    return any(_is_embedded_file_spec(spec) for spec in candidates)
+
+
+def _empty_associated_file_properties(properties: Object | None) -> None:
+    """Empty each property list that is itself a list of embedded files.
+
+    ISO 32000-2:2020, 14.13.5 has marked content refer to its associated files
+    by naming a property list that is an array of file specifications. (An
+    erratum later put the array in the /MCAF entry of a dictionary.) The name is
+    used by the content stream, so it is kept, with an empty value.
+    """
+    if not isinstance(properties, (Dictionary, Stream)):
+        return
+    for key in list(properties.keys()):
+        value = properties.get(key)
+        if _af_holds_embedded_file(value):
+            properties[key] = Array() if isinstance(value, Array) else Dictionary()
 
 
 @explicit_conversion()
@@ -702,23 +663,17 @@ def remove_multimedia(pdf: Pdf) -> None:
 def _remove_multimedia_structural(pdf: Pdf) -> None:
     """Drop the named-renditions tree and defang media-bearing annotations."""
     names = pdf.Root.get(Name.Names)
-    if isinstance(names, Dictionary) and Name.Renditions in names:
+    if isinstance(names, (Dictionary, Stream)) and Name.Renditions in names:
         del names[Name.Renditions]
 
-    for page in _all_pages(pdf):
-        annots = page.get(Name.Annots)
-        if not isinstance(annots, Array):
+    media_keys = {str(key) for keys in _MEDIA_ANNOT_KEYS.values() for key in keys}
+    for annot in _holders(pdf, sorted(media_keys)):
+        subtype = annot.get(Name.Subtype)
+        if not isinstance(subtype, Name):
             continue
-        for annot in annots:
-            if not isinstance(annot, Dictionary):
-                continue
-            subtype = annot.get(Name.Subtype)
-            keys = _MEDIA_ANNOT_KEYS.get(subtype) if isinstance(subtype, Name) else None
-            if keys is None:
-                continue
-            for key in keys:
-                if key in annot:
-                    del annot[key]
+        for key in _MEDIA_ANNOT_KEYS.get(subtype, ()):
+            if key in annot:
+                del annot[key]
 
 
 @explicit_conversion()
