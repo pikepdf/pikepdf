@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 James R. Barlow
-# SPDX-License-Identifier: MPL-2.0
+# SPDX-License-Identifier: CC0-1.0
 
 """Sample PDFs for the PDF/A validator tests, built in memory with pikepdf."""
 

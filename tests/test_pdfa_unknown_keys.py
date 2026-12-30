@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 James R. Barlow
-# SPDX-License-Identifier: MPL-2.0
+# SPDX-License-Identifier: CC0-1.0
 
 """How the validator reports dictionary keys its role schemas do not list.
 
