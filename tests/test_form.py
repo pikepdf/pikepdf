@@ -686,6 +686,40 @@ def test_combed_text_replaces_unencodable_characters():
         assert drawn == [b'A', b'?', b'\xe9', b'B']
 
 
+@pytest.mark.parametrize(
+    'differences, expected',
+    [
+        ([65, Name.A], [b'A?', b'B']),
+        ([1, Name.question, 65, Name.A], [b'A\x01', b'B']),
+    ],
+    ids=['ascii', 'question-remapped'],
+)
+def test_multiline_text_replaces_characters_missing_from_differences(
+    differences, expected
+):
+    # Without a /BaseEncoding, encode() skips a character it cannot map
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding, Differences=differences
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'A\u0105\nB'
+        assert field.value == 'A\u0105\nB'
+        assert _lines_drawn(field._field.obj.AP.N) == expected
+
+
+def test_combed_text_replaces_characters_missing_from_differences():
+    with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding, Differences=[65, Name.A]
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'A\u0105B'
+        [inst] = pikepdf.parse_content_stream(field._field.obj.AP.N, 'TJ')
+        drawn = [bytes(part) for part in inst.operands[0] if isinstance(part, String)]
+        assert drawn == [b'A', b'?', b'B']
+
+
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
 @pytest.mark.parametrize(
     'box_width, text, expected',

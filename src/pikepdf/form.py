@@ -1149,16 +1149,19 @@ def _encode_for_display(font: SimpleFont, text: str) -> bytes:
 
     QPDF does the same when it generates the appearance of a single-line field.
     """
-    try:
-        return font.encode(text)
-    except NotImplementedError:
-        # If the font uses an unsupported encoding, we will assume it is at least an
-        # ASCII-compatible encoding and go for it.
-        return text.encode('ascii', errors='replace')
-    except UnicodeEncodeError:
-        if len(text) == 1:
-            return b'?'
-        return b''.join(_encode_for_display(font, char) for char in text)
+
+    def encode_char(char: str) -> bytes:
+        try:
+            # Empty if /Differences has no code for the character
+            return font.encode(char)
+        except NotImplementedError:
+            # If the font uses an unsupported encoding, we will assume it is at least
+            # an ASCII-compatible encoding and go for it.
+            return char.encode('ascii', errors='replace')
+        except UnicodeEncodeError:
+            return b''
+
+    return b''.join(encode_char(char) or encode_char('?') for char in text)
 
 
 def _layout_multiline_text(
