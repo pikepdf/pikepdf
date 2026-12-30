@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from collections import namedtuple
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
@@ -182,6 +182,7 @@ class SimpleFont(DimensionedFont):
     data: Dictionary
 
     _diffmap_cache: dict[str, int] | None = None
+    _diffmap_codes: frozenset[int] = frozenset()
 
     def __init__(self, data: Dictionary):
         """Create a SimpleFont instance from a font resource dictionary."""
@@ -374,15 +375,24 @@ class SimpleFont(DimensionedFont):
         self, text: str, diffmap: Array, base_encoding: Name | None = None
     ) -> bytearray:
         if self._diffmap_cache is None:
-            self._diffmap_cache = _differences_map_lookup(diffmap)
+            entries = list(_parse_differences_map(diffmap))
+            # Codes the Differences array gives to another glyph (9.6.5.1); the
+            # base encoding's character for such a code is no longer available.
+            self._diffmap_codes = frozenset(code for code, _ in entries)
+            self._diffmap_cache = _differences_map_lookup(entries)
         result = bytearray()
         for char in text:
             if char in self._diffmap_cache:
                 result.append(self._diffmap_cache[char])
-            elif base_encoding is not None:
-                result.extend(self._encode_named(char, base_encoding))
+                continue
+            if base_encoding is not None:
+                encoded = self._encode_named(char, base_encoding)
             elif char.isascii():
-                result.append(ord(char))
+                encoded = bytes([ord(char)])
+            else:
+                encoded = b''
+            if encoded and encoded[0] not in self._diffmap_codes:
+                result.extend(encoded)
             else:
                 # Can't map character
                 log.warning(f"No mapping for {char!r} in current encoding; skipped")
@@ -467,8 +477,8 @@ def _parse_differences_map(diffmap: Array) -> Iterator[tuple[int, Name]]:
 # https://github.com/pdfminer/pdfminer.six/blob/master/pdfminer/encodingdb.py
 # It works exactly opposite of what we would need here, but still could be interesting
 # to adapt.
-def _differences_map_lookup(diffmap: Array) -> dict[str, int]:
-    """Convert a Differences map (See 9.6.5.1) to a Python dict.
+def _differences_map_lookup(entries: Iterable[tuple[int, Name]]) -> dict[str, int]:
+    """Convert parsed Differences map entries (See 9.6.5.1) to a Python dict.
 
     The Python dict maps unicode characters to the character index value.
 
@@ -478,7 +488,7 @@ def _differences_map_lookup(diffmap: Array) -> dict[str, int]:
     omitted from the final map, and a warning emitted.
     """
     diff = {}
-    for index, name in _parse_differences_map(diffmap):
+    for index, name in entries:
         try:
             diff[CHARNAMES_TO_UNICODE[str(name)]] = index
         except KeyError:

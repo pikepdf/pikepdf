@@ -183,6 +183,25 @@ class TestSimpleFont:
         assert font.encode('\u03a0\u03a3\u03c6\u03d5') == b'PSfj'
         assert font.encode('\u220f\u2211') == b'\xd5\xe5'
 
+    def test_encode_diffmap_skips_reassigned_base_code(self, caplog):
+        # Code 128 is the Euro sign in WinAnsiEncoding, but the Differences
+        # array gives it to eacute, so the font has no code for the Euro sign.
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding,
+                Differences=[128, Name.eacute],
+            )
+        )
+        assert font.encode('\u00e9') == b'\x80'
+        assert font.encode('10 \u20ac') == b'10 '
+        assert 'No mapping' in caplog.text
+
+    def test_encode_diffmap_skips_reassigned_ascii_code(self):
+        # Without a BaseEncoding, ASCII falls back to its own code, unless the
+        # Differences array gives that code to another glyph.
+        font = _bare_font(Encoding=pikepdf.Dictionary(Differences=[65, Name.B]))
+        assert font.encode('AB') == b'A'
+
 
 class TestFontMetricsConversionMode:
     """Font metrics are numbers to compute with, in either conversion mode."""
