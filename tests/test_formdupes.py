@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 qooxzuub
+# SPDX-License-Identifier: CC0-1.0
+
 import io
 
 import pytest

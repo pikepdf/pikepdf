@@ -1,4 +1,5 @@
-# SPDX-FileCopyrightText: 2022 James R. Barlow # SPDX-License-Identifier: CC0-1.0
+# SPDX-FileCopyrightText: 2022 James R. Barlow
+# SPDX-License-Identifier: CC0-1.0
 
 """Testing focused on pikepdf.Pdf."""
 

@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 qooxzuub
+# SPDX-FileCopyrightText: 2026 James R. Barlow
+# SPDX-License-Identifier: CC0-1.0
+
 import subprocess
 import sys
 

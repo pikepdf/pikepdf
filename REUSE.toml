@@ -265,6 +265,24 @@ SPDX-License-Identifier = "CC-BY-4.0"
 SPDX-FileComment = "Obtained from: https://github.com/veraPDF/veraPDF-corpus"
 
 [[annotations]]
+path = [".claude/rules/*.md", ".github/SECURITY.md", "CLAUDE.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 James R. Barlow"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = [".python-version", "context7.json"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 James R. Barlow"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = "tests/resources/multiline_diffmap_font.pdf"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Lachlan Charlick"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
 path = "fuzzing/corpus/small.pdf"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2024 ennamarie19"
