@@ -1,9 +1,24 @@
 ---
 paths:
-  - "tests/**/*.py"
+  - "tests/**"
 ---
 
 # Tests
+
+## Licensing
+
+Test code and new test resources are CC0-1.0, not MPL-2.0 like the library.
+Start each new test file with:
+
+```python
+# SPDX-FileCopyrightText: <year> <author>
+# SPDX-License-Identifier: CC0-1.0
+```
+
+Prefer to generate a test file when the test runs over adding one to
+`tests/resources/`. A resource that already has a license keeps it; record its
+author, license and source in `REUSE.toml`. Check with `uvx reuse lint`. See
+"Licensing" in `CONTRIBUTING.md`.
 
 ## Conversion modes
 
