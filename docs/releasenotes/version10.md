@@ -86,6 +86,7 @@ the architecture notes on thread safety.
   as an annotation or structure element that is not an indirect object;
   associated files of marked content; and FileAttachment annotations that are
   not listed in the `/Annots` of a page.
+  See [GHSA-5p4h-hm46-vp4p](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-5p4h-hm46-vp4p).
 - Security: {func}`pikepdf.sanitize.remove_javascript`,
   {func}`pikepdf.sanitize.remove_external_access` and
   {func}`pikepdf.sanitize.remove_multimedia` kept actions stored where the PDF
@@ -94,6 +95,7 @@ the architecture notes on thread safety.
   tree node, an array of actions in place of one action, and a stream in place
   of a dictionary. `remove_external_access` also missed the former URI action
   that a link annotation can keep in `/PA`.
+  See [GHSA-2783-7cgh-ff6r](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-2783-7cgh-ff6r).
 - The matching steps of {class}`pikepdf.sanitize.Sanitizer` have the same fixes.
 - Clarified that {func}`pikepdf.sanitize.remove_attachments` concerns the files
   that PDF viewers present as attached documents. Files embedded for multimedia
@@ -107,6 +109,7 @@ the architecture notes on thread safety.
   and the memory that was misused could hold data from a PDF. These objects now
   keep their `Pdf` alive. Programs that keep the `Pdf` in a variable or a `with`
   block for as long as they use these objects were not affected.
+  See [GHSA-292m-fjqq-p7m2](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-292m-fjqq-p7m2).
 
 ## v10.20.0
 
@@ -230,16 +233,19 @@ the architecture notes on thread safety.
   document could still hold JavaScript after it was sanitized. The `/JS`
   entry is now removed; a `/Rendition` action left with no `/OP` operation is
   removed with it.
+  See [GHSA-49mv-rr6v-2684](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-49mv-rr6v-2684).
 - Security: {func}`pikepdf.sanitize.remove_javascript`,
   {func}`pikepdf.sanitize.remove_external_access`,
   {func}`pikepdf.sanitize.remove_multimedia` and the matching
   {class}`pikepdf.sanitize.Sanitizer` steps missed the `/NA` and `/PA` actions
   of a page's navigation nodes (`/PresSteps`). They are now sanitized like
   every other action slot.
+  See [GHSA-49mv-rr6v-2684](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-49mv-rr6v-2684).
 - Security: the {mod}`pikepdf.sanitize` functions that work on pages skipped
   hidden template pages, which the `/Templates` name tree refers to and which
   are not in the page tree. JavaScript and other content they remove from
   ordinary pages is now removed from template pages too.
+  See [GHSA-49mv-rr6v-2684](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-49mv-rr6v-2684).
 - The {mod}`pikepdf.sanitize` steps that remove actions now keep the benign
   `/Next` actions of a removed action that fills an action slot itself, as they
   already did for one found further down a chain. Deleting an annotation's
@@ -262,7 +268,9 @@ the architecture notes on thread safety.
   JPEG 2000 that actually held EPS was opened by Pillow's EPS plugin, which
   hands the PostScript to Ghostscript, if installed. Such streams now raise
   `PIL.UnidentifiedImageError`. jbig2dec output is likewise opened only as
-  PNG or PBM. Thanks @AliAAlMousa for the report.
+  PNG or PBM. See
+  [GHSA-jxmj-24hq-8v7c](https://github.com/pikepdf/pikepdf/security/advisories/GHSA-jxmj-24hq-8v7c).
+  Thanks @AliAAlMousa for the report.
 - Saving with `deterministic_id=True` no longer aborts the interpreter when
   writing the output fails, for example on a full disk; it raises `OSError`
   as other saves do. qpdf 12.4.3 turns on deterministic IDs when
