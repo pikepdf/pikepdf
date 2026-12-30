@@ -55,6 +55,9 @@ the architecture notes on thread safety.
 
 ## v10.20.0
 
+- Fixed `Canvas.to_pdf()` resetting the graphics state of the live canvas,
+  so subsequent drawing now retains its transform and styles after a preview.
+
 - pikepdf now has a built-in decoder for JBIG2 images, based on
   [hayro-jbig2](https://github.com/LaurenzV/hayro), and binary wheels no longer
   need the external program jbig2dec. The new decoder supports parts of the
