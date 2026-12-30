@@ -16,6 +16,13 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.20.2
+
+- Fixed extracting inline images that are stencil masks (`/IM true`).
+  {meth}`pikepdf.PdfInlineImage.as_pil_image`,
+  {meth}`pikepdf.PdfInlineImage.extract_to` and
+  {meth}`pikepdf.PdfInlineImage.read_bytes` raised `StopIteration`.
+
 ## v10.20.1
 
 - Security: {func}`pikepdf.sanitize.remove_attachments` kept some embedded

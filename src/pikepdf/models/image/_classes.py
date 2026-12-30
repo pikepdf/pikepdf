@@ -951,9 +951,11 @@ class PdfInlineImage(PdfImageBase):
 
         # ...externalize it,
         tmppdf.pages[0].externalize_inline_images()
+        # It is now the page's only XObject. Don't look for it with get_images(),
+        # which leaves out stencil masks.
         raw_img = cast(
             Stream,
-            next(im for im in tmppdf.pages[0].get_images(recursive=False).values()),
+            next(iter(tmppdf.pages[0].resources.XObject.values())),
         )
 
         # ...then use the regular PdfImage API to extract it.

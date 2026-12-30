@@ -820,6 +820,23 @@ def test_bool_in_inline_image():
     assert piim.image_mask
 
 
+@pytest.mark.parametrize(
+    'decode, first_two_pixels',
+    [(b'', (255, 0)), (b'/D [1 0]', (0, 255))],
+    ids=['default', 'inverted'],
+)
+def test_inline_stencil_mask_extracts(decode, first_two_pixels):
+    """An inline image may be a stencil mask (ISO 32000-2, 8.9.6.2 and 8.9.7)."""
+    data = b'\xaa' * 8
+    iimage, pdf = _inline_image(b'/IM true /W 8 /H 8 ' + decode, data)
+    with pdf:
+        im = iimage.as_pil_image()
+        assert (im.mode, im.size) == ('1', (8, 8))
+        assert (im.getpixel((0, 0)), im.getpixel((1, 0))) == first_two_pixels
+        assert iimage.read_bytes().startswith(data)
+        assert iimage.extract_to(stream=BytesIO()) == '.png'
+
+
 def _inline_image(dict_fragment: bytes, data: bytes = b'\x00' * 48):
     """Build an inline image from raw content stream tokens and parse it back."""
     pdf = Pdf.new()
