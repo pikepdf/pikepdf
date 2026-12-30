@@ -119,6 +119,14 @@ def apply_decode_array(pim: PdfImage, im: Image.Image) -> Image.Image:
     return out
 
 
+def _mask_grayscale(im: Image.Image) -> Image.Image:
+    # Pillow clips 16-bit samples above 255 on conversion to L or RGB.
+    # Keep the high byte, as for 16-bit RGB and CMYK images.
+    if im.mode == 'I;16':
+        im = im.convert('I').point(lambda p: p / 256)
+    return im.convert('L')
+
+
 def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
     """Composite an attached /SMask or /Mask into an alpha channel.
 
@@ -144,6 +152,8 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
             UserWarning,
             stacklevel=3,
         )
+        if im.mode == 'I;16':
+            im = _mask_grayscale(im)
         im = im.convert('RGB')
         im.putalpha(alpha)
     im.info.update(info)
@@ -175,7 +185,7 @@ def build_alpha_band(pim: PdfImage, base_size: tuple[int, int]) -> Image.Image |
                 stacklevel=4,
             )
         smask_pim = PdfImage(smask)
-        alpha = smask_pim.as_pil_image(apply_mask=False).convert('L')
+        alpha = _mask_grayscale(smask_pim.as_pil_image(apply_mask=False))
         if alpha.size != base_size:
             alpha = alpha.resize(base_size)
         return alpha

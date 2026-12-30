@@ -2900,6 +2900,24 @@ def test_smask_produces_rgba():
     assert im.getpixel((1, 1)) == (255, 0, 0, 255)
 
 
+def test_16bit_smask_preserves_partial_opacity():
+    pim = _image_with_smask(
+        Name.DeviceRGB, b'\xff\x00\x00' * 3, 3, 1, b'\x00\x00\x80\x00\xff\xff'
+    )
+    pim.obj.SMask.BitsPerComponent = 16
+    im = pim.as_pil_image()
+    assert im.getchannel('A').tobytes() == b'\x00\x80\xff'
+
+
+def test_16bit_gray_with_smask_preserves_gray_levels():
+    pim = _image_with_smask(Name.DeviceGray, b'\x40\x00\xc0\x00', 2, 1, b'\xff\x80')
+    pim.obj.BitsPerComponent = 16
+    with pytest.warns(UserWarning, match='converting to RGBA'):
+        im = pim.as_pil_image()
+    assert im.getpixel((0, 0)) == (64, 64, 64, 255)
+    assert im.getpixel((1, 0)) == (192, 192, 192, 128)
+
+
 def test_smask_gray_produces_la():
     pim = _image_with_smask(
         Name.DeviceGray, b'\x10\x20\x30\x40', 2, 2, b'\x00\xff\x00\xff'
