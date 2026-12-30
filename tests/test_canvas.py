@@ -202,6 +202,51 @@ class TestSimpleFont:
         font = _bare_font(Encoding=pikepdf.Dictionary(Differences=[65, Name.B]))
         assert font.encode('AB') == b'A'
 
+    @pytest.mark.parametrize('base', [None, Name.WinAnsiEncoding])
+    def test_encode_diffmap_keeps_codes_with_unrecognized_names(self, base):
+        # Font subsetters use names such as /g65 that do not say which character
+        # the glyph shows. It is most likely the one the code usually stands for.
+        encoding = pikepdf.Dictionary(
+            Differences=[65, Name('/g65'), Name('/uni0042'), Name.C]
+        )
+        if base is not None:
+            encoding.BaseEncoding = base
+        assert _bare_font(Encoding=encoding).encode('ABC') == b'ABC'
+
+    @pytest.mark.parametrize(
+        'char, code, name',
+        [
+            ('\u00a0', 160, Name.space),
+            ('\u00ad', 173, Name.hyphen),
+            ('\u00b5', 181, Name.mu),
+            ("'", 39, Name.quoteright),
+            ('`', 96, Name.quoteleft),
+            ('-', 45, Name.minus),
+        ],
+    )
+    def test_encode_diffmap_keeps_codes_of_lookalikes(self, char, code, name):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding, Differences=[code, name]
+            )
+        )
+        assert font.encode(char) == bytes([code])
+
+    def test_encode_diffmap_skips_notdef(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding, Differences=[65, Name('/.notdef')]
+            )
+        )
+        assert font.encode('AB') == b'B'
+
+    def test_encode_diffmap_last_name_for_a_code_wins(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(Differences=[65, Name.C, 65, Name.B])
+        )
+        assert font.encode('B') == b'A'
+        assert font.encode('C') == b'C'
+
 
 class TestFontMetricsConversionMode:
     """Font metrics are numbers to compute with, in either conversion mode."""

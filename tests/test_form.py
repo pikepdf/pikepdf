@@ -708,6 +708,20 @@ def test_multiline_text_replaces_characters_missing_from_differences(
         assert _lines_drawn(field._field.obj.AP.N) == expected
 
 
+def test_multiline_text_replaces_characters_whose_code_is_reassigned():
+    # Code 128 is the Euro sign in WinAnsiEncoding, but draws e-acute here
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding,
+            BaseEncoding=Name.WinAnsiEncoding,
+            Differences=[128, Name.eacute],
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = '10\u20ac'
+        assert field.value == '10\u20ac'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'10?']
+
+
 def test_combed_text_replaces_characters_missing_from_differences():
     with _make_text_field_pdf(4, combed=True, conversion_mode='implicit') as pdf:
         pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(

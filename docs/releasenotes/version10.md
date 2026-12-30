@@ -50,6 +50,11 @@ the architecture notes on thread safety.
   `IndexError` for a character with no mapping in the font's encoding, and for
   an empty string. The width is now zero, consistent with
   {meth}`pikepdf.canvas.SimpleFont.text_width`. {issue}`807`
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` using a code that the font's
+  `/Differences` array gives to another character. With
+  `/Differences [128 /eacute]` over `/WinAnsiEncoding`, the Euro sign was drawn as
+  "é". Such a character is now skipped with a warning, like others that the font
+  cannot encode, and drawn as `?` when filling a form field. {issue}`820`
 - Fixed {meth}`pikepdf.canvas.Canvas.to_pdf` resetting the graphics state of the
   live canvas, so drawing after a preview keeps its transform and styles.
   {issue}`809`

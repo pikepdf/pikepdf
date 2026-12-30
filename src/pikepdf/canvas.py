@@ -38,6 +38,18 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# Characters that may be drawn with the glyph of another one that looks alike. Fonts
+# commonly name the glyph of the first one's code after the second.
+_LOOKALIKES = {
+    '\u00a0': ' ',  # no-break space
+    '\u00ad': '-',  # soft hyphen
+    '\u00b5': '\u03bc',  # micro sign, Greek mu
+    '\u2206': '\u0394',  # increment, Greek Delta
+    "'": '\u2019',  # right single quotation mark
+    '`': '\u2018',  # left single quotation mark
+    '-': '\u2212',  # minus sign
+}
+
 
 Color = namedtuple('Color', ['red', 'green', 'blue', 'alpha'])
 
@@ -182,7 +194,7 @@ class SimpleFont(DimensionedFont):
     data: Dictionary
 
     _diffmap_cache: dict[str, int] | None = None
-    _diffmap_codes: frozenset[int] = frozenset()
+    _diffmap_names: dict[int, Name] | None = None
 
     def __init__(self, data: Dictionary):
         """Create a SimpleFont instance from a font resource dictionary."""
@@ -374,12 +386,10 @@ class SimpleFont(DimensionedFont):
     def _encode_diffmap(
         self, text: str, diffmap: Array, base_encoding: Name | None = None
     ) -> bytearray:
-        if self._diffmap_cache is None:
-            entries = list(_parse_differences_map(diffmap))
-            # Codes the Differences array gives to another glyph (9.6.5.1); the
-            # base encoding's character for such a code is no longer available.
-            self._diffmap_codes = frozenset(code for code, _ in entries)
-            self._diffmap_cache = _differences_map_lookup(entries)
+        if self._diffmap_cache is None or self._diffmap_names is None:
+            # If a code is listed more than once, its last name counts
+            self._diffmap_names = dict(_parse_differences_map(diffmap))
+            self._diffmap_cache = _differences_map_lookup(self._diffmap_names.items())
         result = bytearray()
         for char in text:
             if char in self._diffmap_cache:
@@ -391,7 +401,7 @@ class SimpleFont(DimensionedFont):
                 encoded = bytes([ord(char)])
             else:
                 encoded = b''
-            if encoded and encoded[0] not in self._diffmap_codes:
+            if encoded and _may_draw(self._diffmap_names.get(encoded[0]), char):
                 result.extend(encoded)
             else:
                 # Can't map character
@@ -471,6 +481,22 @@ def _parse_differences_map(diffmap: Array) -> Iterator[tuple[int, Name]]:
             counter = code
         else:
             log.warning(f"Skipping invalid entry in Differences map: {value!r}")
+
+
+def _may_draw(name: Name | None, char: str) -> bool:
+    """Return False if a code with this name in /Differences does not draw char.
+
+    ``char`` is what the code means in the base encoding, which /Differences overrides
+    (9.6.5.1). ``name`` is None if /Differences does not list the code. A name that is
+    not recognized, such as the /g65 of a font subsetter, says nothing about the
+    character, so the base encoding is the best guess.
+    """
+    if name is None:
+        return True
+    if name == Name('/.notdef'):
+        return False
+    named = CHARNAMES_TO_UNICODE.get(str(name))
+    return named is None or named in (char, _LOOKALIKES.get(char))
 
 
 # pdfminer.six has a some closely related code:
