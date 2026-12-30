@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, Self, cast
 
 from pikepdf._core import ContentStreamInstruction, Matrix, Pdf, unbox
 from pikepdf._data import CHARNAMES_TO_UNICODE
+from pikepdf._font_metrics import standard_font_width
 from pikepdf.models import unparse_content_stream
 from pikepdf.objects import Array, Dictionary, Name, Operator, Stream, String
 
@@ -49,6 +50,15 @@ _LOOKALIKES = {
     '`': '\u2018',  # left single quotation mark
     '-': '\u2212',  # minus sign
 }
+
+_ENCODING_CODECS = {
+    '/WinAnsiEncoding': 'cp1252',
+    '/MacRomanEncoding': 'mac_roman',
+    '/PDFDocEncoding': 'pdfdoc_pikepdf',
+}
+
+# The codes below 128 whose character in StandardEncoding is not the one of ASCII
+_STANDARD_QUOTES = {ord("'"): '\u2019', ord('`'): '\u2018'}
 
 
 Color = namedtuple('Color', ['red', 'green', 'blue', 'alpha'])
@@ -280,6 +290,8 @@ class SimpleFont(DimensionedFont):
             # Simple fonts always use single-byte encodings, so this is safe
             char = int(char[0])
         width = self._widths_entry(char)
+        if width is None and Name.Widths not in self.data:
+            width = self._standard_width(char)
         if width is None:
             width = self._descriptor_number(Name.MissingWidth)
         return Decimal(width) if width is not None else Decimal(0)
@@ -301,6 +313,44 @@ class SimpleFont(DimensionedFont):
         if not 0 <= index < len(widths):
             return None
         return _number(widths[index])
+
+    def _standard_width(self, char: int) -> int | None:
+        """Return the width of char in a standard 14 font, which may omit /Widths."""
+        base_font = self.data.get(Name.BaseFont)
+        if not isinstance(base_font, Name):
+            return None
+        text = self._decode_char(char)
+        return standard_font_width(str(base_font)[1:], text) if text else None
+
+    def _decode_char(self, char: int) -> str | None:
+        """Return the character that a code draws, or None if it is not known."""
+        if not 0 <= char <= 255:
+            return None
+        encoding = self.data.get(Name.Encoding)
+        if isinstance(encoding, Dictionary):
+            name = self._differences.get(char)
+            if name is not None:
+                return CHARNAMES_TO_UNICODE.get(str(name))
+            encoding = encoding.get(Name.BaseEncoding)
+        codec = _ENCODING_CODECS.get(str(encoding))
+        if codec is not None:
+            return bytes([char]).decode(codec, errors='ignore')
+        # Without another encoding, the fonts for Latin text use StandardEncoding. It
+        # only differs from ASCII in the shape of its quotes.
+        return _STANDARD_QUOTES.get(char, chr(char)) if char < 128 else None
+
+    @property
+    def _differences(self) -> dict[int, Name]:
+        """The glyph names by code of the /Differences of the encoding."""
+        if self._diffmap_names is None:
+            differences = self.data.Encoding.get(Name.Differences)
+            # If a code is listed more than once, its last name counts
+            self._diffmap_names = (
+                dict(_parse_differences_map(differences))
+                if isinstance(differences, Array)
+                else {}
+            )
+        return self._diffmap_names
 
     def convert_width(
         self, width: int | Decimal, fontsize: int | Decimal = 1
@@ -386,10 +436,9 @@ class SimpleFont(DimensionedFont):
     def _encode_diffmap(
         self, text: str, diffmap: Array, base_encoding: Name | None = None
     ) -> bytearray:
-        if self._diffmap_cache is None or self._diffmap_names is None:
-            # If a code is listed more than once, its last name counts
-            self._diffmap_names = dict(_parse_differences_map(diffmap))
-            self._diffmap_cache = _differences_map_lookup(self._diffmap_names.items())
+        names = self._differences
+        if self._diffmap_cache is None:
+            self._diffmap_cache = _differences_map_lookup(names.items())
         result = bytearray()
         for char in text:
             if char in self._diffmap_cache:
@@ -401,7 +450,7 @@ class SimpleFont(DimensionedFont):
                 encoded = bytes([ord(char)])
             else:
                 encoded = b''
-            if encoded and _may_draw(self._diffmap_names.get(encoded[0]), char):
+            if encoded and _may_draw(names.get(encoded[0]), char):
                 result.extend(encoded)
             else:
                 # Can't map character

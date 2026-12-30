@@ -44,6 +44,12 @@ the architecture notes on thread safety.
   {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. It showed them as
   blank because pikepdf wrote `/Type` and `/Subtype` as strings instead of names.
   {issue}`813`
+- {class}`pikepdf.canvas.SimpleFont` now knows the widths of the standard 14 fonts
+  for text (Helvetica, Times and Courier) when a file leaves out their `/Widths`,
+  as most forms do. Every character counted as zero wide. Multiline text fields
+  filled with {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` were not
+  wrapped, so long text ran out of the field, and the characters of combed fields
+  were not centered in their cells.
 - Fixed filling a multiline or combed text field with a character that the
   field's font cannot encode, when using
   {class}`pikepdf.form.ExtendedAppearanceStreamGenerator`. This raised an

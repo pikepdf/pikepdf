@@ -768,6 +768,34 @@ def test_multiline_wrap_charges_no_space_before_a_line_s_first_word(
         assert _lines_drawn(field.obj.AP.N) == expected
 
 
+def test_multiline_text_wraps_in_a_font_without_widths(form):
+    # Form fields commonly use Helvetica, one of the standard 14 fonts, and leave out
+    # its /Widths. Each letter counted as zero wide, so no line was ever wrapped.
+    f = Form(form, ExtendedAppearanceStreamGenerator)
+    field = f['Text1']
+    field.obj.Ff = int(FormFieldFlag.tx_multiline)
+    assert Name.Widths not in form.Root.AcroForm.DR.Font.Helv
+    field.obj.Rect = [0, 0, 100, 100]
+    field.value = 'The quick brown fox jumps over the lazy dog'
+    assert _lines_drawn(field.obj.AP.N) == [
+        b'The quick brown',
+        b'fox jumps over the',
+        b'lazy dog',
+    ]
+
+
+def test_combed_text_is_centered_in_a_font_without_widths(form):
+    f = Form(form, ExtendedAppearanceStreamGenerator)
+    field = f['Text1']
+    field.obj.Ff = int(FormFieldFlag.tx_comb)
+    field.obj.MaxLen = 2
+    field.obj.Rect = [0, 0, 48, 20]
+    field.value = 'iW'
+    [inst] = pikepdf.parse_content_stream(field.obj.AP.N, 'TJ')
+    # The cells are 24pt, or 2000 units at 12pt. An i is 222 units wide, a W is 944.
+    assert list(inst.operands[0])[::2] == [-889, -1417]
+
+
 @pytest.fixture(
     params=[None, DefaultAppearanceStreamGenerator, ExtendedAppearanceStreamGenerator],
     ids=['deferred', 'default', 'extended'],

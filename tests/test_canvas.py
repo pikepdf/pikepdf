@@ -401,10 +401,90 @@ def _bare_font(**kwargs):
     entries = dict(
         Type=Name.Font,
         Subtype=Name.Type1,
-        BaseFont=Name.Helvetica,
+        BaseFont=Name.Test,
         Encoding=Name.WinAnsiEncoding,
     )
     return SimpleFont(pikepdf.Dictionary(**(entries | kwargs)))
+
+
+@pytest.mark.parametrize('mode', ['implicit', 'explicit'])
+class TestStandardFontWidths:
+    """The standard 14 fonts have known widths, which a file may leave out."""
+
+    @pytest.fixture(autouse=True)
+    def _conversion_mode(self, mode):
+        ctx = (
+            pikepdf.explicit_conversion()
+            if mode == 'explicit'
+            else pikepdf.implicit_conversion()
+        )
+        with ctx:
+            yield
+
+    @pytest.mark.parametrize(
+        'base_font, width',
+        [
+            ('Helvetica', 2278),
+            ('Helvetica-Oblique', 2278),
+            ('Helvetica-Bold', 2445),
+            ('Times-Roman', 2222),
+            ('Times-Bold', 2278),
+            ('Times-Italic', 2222),
+            ('Times-BoldItalic', 2278),
+            ('Courier', 3000),
+            ('Courier-BoldOblique', 3000),
+        ],
+    )
+    def test_without_widths(self, base_font, width):
+        font = _bare_font(BaseFont=Name('/' + base_font))
+        assert font.text_width('Hello', 1000) == width
+
+    @pytest.mark.parametrize(
+        'encoding', [Name.WinAnsiEncoding, Name.MacRomanEncoding, None]
+    )
+    def test_accents_depend_on_the_encoding(self, encoding):
+        font = _bare_font(BaseFont=Name.Helvetica)
+        if encoding is None:
+            del font.data.Encoding
+            # In StandardEncoding, this code has the wider curly quote
+            assert font.unscaled_char_width(b"'") == 222
+            assert font.unscaled_char_width(b'\xe6') == 0
+        else:
+            font.data.Encoding = encoding
+            assert font.unscaled_char_width("'") == 191
+            assert font.unscaled_char_width('æ') == 889
+            assert font.unscaled_char_width('—') == 1000
+
+    def test_differences(self):
+        font = _bare_font(
+            BaseFont=Name.Helvetica,
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding,
+                Differences=[1, Name.W, ord('i'), Name.M, Name.unknown],
+            ),
+        )
+        assert font.unscaled_char_width(1) == 944
+        assert font.unscaled_char_width(b'i') == 833
+        assert font.unscaled_char_width(b'j') == 0
+        assert font.unscaled_char_width(b'k') == 500
+
+    def test_widths_of_the_file_win(self):
+        font = _bare_font(BaseFont=Name.Helvetica, FirstChar=65, Widths=[600])
+        assert font.unscaled_char_width('A') == 600
+        assert font.unscaled_char_width('B') == 0
+
+    @pytest.mark.parametrize('encoding', [Name.WinAnsiEncoding, None])
+    @pytest.mark.parametrize('code', [-1, 256])
+    def test_not_a_code(self, encoding, code):
+        font = _bare_font(BaseFont=Name.Helvetica)
+        if encoding is None:
+            del font.data.Encoding
+        assert font.unscaled_char_width(code) == 0
+        font.data.FontDescriptor = pikepdf.Dictionary(MissingWidth=250)
+        assert font.unscaled_char_width(code) == 250
+
+    def test_symbol_is_not_text(self):
+        assert _bare_font(BaseFont=Name.Symbol).unscaled_char_width('A') == 0
 
 
 @pytest.mark.parametrize('mode', ['implicit', 'explicit'])
