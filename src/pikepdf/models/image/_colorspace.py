@@ -261,6 +261,33 @@ def palette(pim: PdfImageBase) -> PaletteData | None:
     return PaletteData(base, lookup)
 
 
+_PALETTE_ENTRY_SIZE = {'L': 1, 'RGB': 3, 'CMYK': 4}
+
+
+def apply_decode_array_to_palette(pim: PdfImageBase, pal: PaletteData) -> PaletteData:
+    """Return *pal* rearranged so that entry *n* is the colour of sample *n*.
+
+    /Decode of an Indexed image maps each sample to a palette index, not to a
+    colour (ISO 32000-2, Table 88). Indices are rounded to the nearest integer
+    and limited to the range of the palette (8.6.6.3).
+    """
+    decode = pim._decode_array
+    max_sample = (1 << pim.bits_per_component) - 1
+    size = _PALETTE_ENTRY_SIZE.get(pal.base_colorspace)
+    if size is None or len(decode) != 2 or decode == (0.0, float(max_sample)):
+        return pal
+    last = len(pal.palette) // size - 1
+    if last < 0:
+        return pal
+    dmin, dmax = decode
+    entries = []
+    for sample in range(max_sample + 1):
+        value = dmin + sample * (dmax - dmin) / max_sample
+        index = int(min(max(value, 0), last) + 0.5)
+        entries.append(pal.palette[size * index : size * (index + 1)])
+    return PaletteData(pal.base_colorspace, b''.join(entries))
+
+
 def iccstream(pim: PdfImage) -> Object:
     """Locate the ICC profile stream within an ICCBased colorspace."""
     if pim.colorspace == '/ICCBased':

@@ -34,9 +34,8 @@ def apply_decode_array(pim: PdfImage, im: Image.Image) -> Image.Image:
     from transcoding or from decoding a JPEG/JPX stream.
 
     Indexed images are skipped: their /Decode array remaps palette
-    *indices*, not color values, which is a different operation that is not
-    supported here. A non-identity /Decode on an Indexed image emits a
-    warning rather than being silently misapplied.
+    *indices*, not color values, so it was applied to the palette when the
+    image was extracted.
     """
     from PIL import ImageChops
 
@@ -54,16 +53,8 @@ def apply_decode_array(pim: PdfImage, im: Image.Image) -> Image.Image:
     if pim.colorspace == '/Lab':
         return im
 
+    # Indexed images apply /Decode to the palette.
     if pim.indexed:
-        maxval = float((1 << pim.bits_per_component) - 1)
-        if tuple(float(v) for v in raw_decode) != (0.0, maxval):
-            warnings.warn(
-                "/Decode array on an Indexed image is not applied: it remaps "
-                "palette indices, which pikepdf does not support. The image "
-                "is returned without applying /Decode.",
-                UserWarning,
-                stacklevel=2,
-            )
         return im
 
     decode = pim._decode_array

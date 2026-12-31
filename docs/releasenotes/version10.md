@@ -36,6 +36,11 @@ the architecture notes on thread safety.
 - Fixed extraction of images with a 16-bit grayscale soft mask or a masked
   16-bit grayscale base image. Intermediate levels of opacity and gray were
   clipped to fully opaque or white. {issue}`812`
+- Fixed the colours of Indexed (palette) images with a `/Decode` array that is not
+  the default, such as `[1 0]` for a 1-bit image.
+  {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
+  ignored the array and issued a warning. They now use it to look up the colours
+  in the palette, as PDF viewers do.
 - Fixed extracting inline images that are stencil masks (`/IM true`).
   {meth}`pikepdf.PdfInlineImage.as_pil_image`,
   {meth}`pikepdf.PdfInlineImage.extract_to` and

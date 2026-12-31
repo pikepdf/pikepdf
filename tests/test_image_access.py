@@ -1188,6 +1188,36 @@ def test_ccitt_palette(sandwich, blackis1, base, palette, mode, extension):
     assert Image.open(bio).convert('RGB').tobytes() == expected.tobytes()
 
 
+@pytest.mark.parametrize(
+    'palette, extension',
+    [
+        (b'\x00\x00\x00\xff\xff\xff', '.tif'),
+        (b'\xff\xff\xff\x00\x00\x00', '.tif'),
+        (b'\xff\x00\x00\x00\x00\xff', '.png'),
+    ],
+)
+def test_ccitt_palette_decode_array(sandwich, palette, extension):
+    xobj, _pdf = sandwich
+    # Reversing the palette and reversing the samples have the same effect
+    reverse = palette[3:] + palette[:3]
+    xobj.ColorSpace = Array([Name.Indexed, Name.DeviceRGB, 1, reverse])
+    expected = PdfImage(xobj).as_pil_image().convert('RGB').tobytes()
+
+    xobj.ColorSpace = Array([Name.Indexed, Name.DeviceRGB, 1, palette])
+    stored = PdfImage(xobj).as_pil_image().convert('RGB').tobytes()
+    assert stored != expected
+    xobj.Decode = Array([1, 0])
+    pim = PdfImage(xobj)
+    assert pim.as_pil_image().convert('RGB').tobytes() == expected
+    raw = pim.as_pil_image(apply_decode_array=False)
+    assert raw.convert('RGB').tobytes() == stored
+
+    bio = BytesIO()
+    assert pim.extract_to(stream=bio) == extension
+    bio.seek(0)
+    assert Image.open(bio).convert('RGB').tobytes() == expected
+
+
 @pytest.mark.parametrize('base', ['separation', 'lab', 'truncated'])
 def test_ccitt_uninterpretable_palette_ignored(sandwich, base):
     xobj, _pdf = sandwich
@@ -1314,13 +1344,70 @@ def test_decode_array_skipped_for_indexed(trivial):
     assert after == baseline
 
 
-def test_decode_array_indexed_nonidentity_warns(trivial):
-    # A non-identity /Decode on an Indexed image cannot be honored (it remaps
-    # indices); warn rather than silently mislead.
+def _entries(palette, indices):
+    size = len(palette) // 4
+    return b''.join(palette[size * i : size * (i + 1)] for i in indices)
+
+
+@pytest.mark.parametrize(
+    'conversion', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+)
+@pytest.mark.parametrize(
+    'base, mode, palette',
+    [
+        (Name.DeviceGray, 'RGB', b'\x00\x40\x80\xff'),
+        (Name.DeviceRGB, 'RGB', bytes(range(0, 240, 20))),
+        (Name.DeviceCMYK, 'CMYK', bytes(range(0, 240, 15))),
+    ],
+)
+@pytest.mark.parametrize(
+    'bpc, samples, decode, indices',
+    [
+        (1, b'\x40', [1, 0], [1, 0]),
+        (1, b'\x40', [3, 2], [3, 2]),
+        (1, b'\x40', [2, 2], [2, 2]),
+        (2, b'\x1b', [3, 0], [3, 2, 1, 0]),
+        (2, b'\x1b', [0, 1], [0, 0, 1, 1]),  # Indices are rounded
+        (4, b'\x01\x23', [15, 0], [3, 3, 3, 3]),  # and limited to the palette
+        (4, b'\xcd\xef', [15, 0], [3, 2, 1, 0]),
+        (8, b'\x00\xfd\xfe\xff', [255, 0], [3, 2, 1, 0]),
+        (8, b'\x00\x01\x02\x03', [-1, 254], [0, 0, 1, 2]),
+        (8, b'\x00\x01\x02\x03', [0, 255], [0, 1, 2, 3]),
+    ],
+)
+def test_decode_array_indexed(
+    conversion, base, mode, palette, bpc, samples, decode, indices
+):
+    # ISO 32000-2 Table 88: /Decode of an Indexed image gives palette indices.
+    pdf = Pdf.new()
+    obj = Stream(pdf, samples)
+    obj.Type = Name.XObject
+    obj.Subtype = Name.Image
+    obj.Width = len(indices)
+    obj.Height = 1
+    obj.BitsPerComponent = bpc
+    obj.ColorSpace = Array([Name.Indexed, base, 3, palette])
+    obj.Decode = Array(decode)
+    expected = _entries(palette, indices)
+    if base == Name.DeviceGray:
+        expected = b''.join(bytes([v]) * 3 for v in expected)
+    with conversion():
+        pim = PdfImage(obj)
+        assert pim.as_pil_image().convert(mode).tobytes() == expected
+        bio = BytesIO()
+        pim.extract_to(stream=bio)
+        assert Image.open(bio).convert(mode).tobytes() == expected
+        assert pim.palette.palette == palette  # As stored in the file
+
+
+def test_decode_array_indexed_raw(trivial):
     xobj, _pdf = trivial
-    xobj.Decode = Array([1, 0])  # non-identity for a 1-bit palette ([0, 1])
-    with pytest.warns(UserWarning, match="Indexed"):
-        PdfImage(xobj).as_pil_image()
+    stored = PdfImage(xobj).as_pil_image().convert('RGB').tobytes()
+    xobj.Decode = Array([1, 0])
+    pim = PdfImage(xobj)
+    raw = pim.as_pil_image(apply_decode_array=False)
+    assert raw.convert('RGB').tobytes() == stored
+    assert pim.as_pil_image().convert('RGB').tobytes() != stored
 
 
 @pytest.mark.parametrize(

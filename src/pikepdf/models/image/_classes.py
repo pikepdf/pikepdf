@@ -365,12 +365,12 @@ class PdfImage(PdfImageBase):
         """
         return _postprocess.apply_decode_array(self, im)
 
-    def _extract_transcoded(self) -> Image.Image:
+    def _extract_transcoded(self, *, apply_decode_array: bool = True) -> Image.Image:
         """Decode the image to pixels and build a Pillow image.
 
         See :func:`pikepdf.models.image._extract.extract_transcoded`.
         """
-        return _extract.extract_transcoded(self)
+        return _extract.extract_transcoded(self, apply_decode_array=apply_decode_array)
 
     def _has_alpha_mask(self) -> bool:
         """Return True if a /SMask or /Mask would contribute an alpha channel."""
@@ -535,10 +535,13 @@ class PdfImage(PdfImageBase):
         """
         from PIL import Image
 
-        # Always request a raw (un-decoded) direct extraction; /Decode is applied
+        # /Decode of an Indexed image is applied to its palette during extraction.
+        # Otherwise request a raw (un-decoded) direct extraction; /Decode is applied
         # below in pixel space so that it is applied exactly once.
         bio = BytesIO()
-        direct_extraction = self._extract_direct(stream=bio, apply_decode_array=False)
+        direct_extraction = self._extract_direct(
+            stream=bio, apply_decode_array=apply_decode_array and self.indexed
+        )
         if direct_extraction:
             bio.seek(0)
             # Let Pillow decode, but make pikepdf's limit (not Pillow's default)
@@ -556,7 +559,7 @@ class PdfImage(PdfImageBase):
             # /Width and /Height before reading the stream, so check those
             # dimensions before extracting.
             self._check_pixels(self.width, self.height)
-            im = self._extract_transcoded()
+            im = self._extract_transcoded(apply_decode_array=apply_decode_array)
             if not im:
                 raise UnsupportedImageTypeError(repr(self))
 
@@ -640,8 +643,8 @@ class PdfJpxImage(PdfImage):
             self, stream=stream, apply_decode_array=apply_decode_array
         )
 
-    def _extract_transcoded(self) -> Image.Image:
-        return super()._extract_transcoded()
+    def _extract_transcoded(self, *, apply_decode_array: bool = True) -> Image.Image:
+        return super()._extract_transcoded(apply_decode_array=apply_decode_array)
 
     @property
     def _colorspaces(self) -> list[Any]:
