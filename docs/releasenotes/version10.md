@@ -88,6 +88,9 @@ the architecture notes on thread safety.
   or `RuntimeError` for this case must catch `PdfError` instead.
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
+- Fixed {class}`pikepdf.form.ChoiceField` ignoring options inherited from a
+  parent field. The options can now be listed and selected, including pairs
+  of export values and display labels.
 
 ## v10.20.1
 

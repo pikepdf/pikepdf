@@ -634,16 +634,16 @@ class ChoiceField(_FieldWrapper):
         # implementation here.
         # It is perfectly valid for the choice field to have no options, and a
         # malformed /Opt that is not an array is treated the same way.
+        options = self._field.get_inheritable_field_value('/Opt')
         return tuple(
             ChoiceFieldOption(self, cast('String | Array', opt), index)
-            for index, opt in enumerate(self._field.obj.get_list('/Opt', []))
+            for index, opt in enumerate(options if isinstance(options, Array) else ())
         )
 
     @property
     def selected(self) -> ChoiceFieldOption | None:
         """The currently selected option, or None if no option is selected."""
-        for index, opt in enumerate(self._field.obj.get_list('/Opt', [])):
-            option = ChoiceFieldOption(self, cast('String | Array', opt), index)
+        for option in self.options:
             if option.export_value == self.value:
                 return option
         if self.value is None:
@@ -683,8 +683,7 @@ class ChoiceField(_FieldWrapper):
             # editable
             # As in `options`, a missing or malformed /Opt means no options.
             okay = False
-            for index, opt in enumerate(self._field.obj.get_list('/Opt', [])):
-                option = ChoiceFieldOption(self, cast('String | Array', opt), index)
+            for option in self.options:
                 if option.export_value == value:
                     okay = True
                     break
