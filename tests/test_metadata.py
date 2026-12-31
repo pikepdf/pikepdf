@@ -1715,6 +1715,26 @@ def _pdf_with_xmp(xmp: bytes) -> Pdf:
     return pdf
 
 
+@pytest.mark.parametrize(
+    'mode', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+)
+def test_comments_are_not_xmp_array_items(mode):
+    packet = _xmp_packet(
+        '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        '<dc:creator><rdf:Seq>'
+        '<rdf:li>Alice</rdf:li><!--draft--><rdf:li>Bob</rdf:li>'
+        '</rdf:Seq></dc:creator>'
+        '<dc:subject><rdf:Bag><!--tags--><rdf:li>Books</rdf:li></rdf:Bag></dc:subject>'
+        '</rdf:Description>'
+    )
+    with mode(), _pdf_with_xmp(packet) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
+            assert meta['dc:creator'] == ['Alice', 'Bob']
+            assert meta['dc:subject'] == {'Books'}
+            meta['dc:title'] = 'Edited title'
+        assert str(pdf.docinfo['/Author']) == 'Alice; Bob'
+
+
 def _alt_items(xmp: XmpDocument, key: str) -> list[tuple[str | None, str | None]]:
     """Return the (xml:lang, text) of each item of a language alternative."""
     node = next(xmp._get_elements(key))[0]

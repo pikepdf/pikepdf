@@ -468,7 +468,7 @@ class XmpDocument:
             if items is None:
                 continue
             result = container()
-            for item in items:
+            for item in items.iterfind('rdf:li', self.NS):
                 insertfn(result, item.text)
             return result
         return ''

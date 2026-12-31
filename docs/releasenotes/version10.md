@@ -86,6 +86,8 @@ the architecture notes on thread safety.
   raises {class}`pikepdf.PdfError` when it is opened or its pages are used. It
   raised {class}`pikepdf.exceptions.QpdfRuntimeError`, so code that catches that
   or `RuntimeError` for this case must catch `PdfError` instead.
+- XML comments inside XMP sequences and bags no longer appear as metadata
+  values. Editing a title could copy a comment between authors into `/Author`.
 - Documented how to overlay pages as layers that a PDF viewer can show and hide.
   {issue}`406`
 
