@@ -16,6 +16,12 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## Unreleased
+
+- `Canvas.do.draw_image()` now captures the pixels of a Pillow image when it is
+  drawn. Changing or closing the image before `Canvas.to_pdf()` no longer
+  changes earlier drawings or prevents exporting the PDF.
+
 ## v10.21.0
 
 - Security: pikepdf now requires Pillow 13.0.0 or newer. With Pillow older than

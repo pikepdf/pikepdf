@@ -917,8 +917,9 @@ class _CanvasAccessor:
         width: float,
         height: float,
     ) -> Self:
-        """Draw image at (x,y) with width w and height h."""
+        """Draw the current pixels of image at (x,y) with width w and height h."""
         with self.save_state(cm=Matrix(width, 0, 0, height, x, y)):
+            source = image
             if isinstance(image, Path | str):
                 from PIL import Image
 
@@ -926,8 +927,11 @@ class _CanvasAccessor:
             image.load()
             if image.mode == "P":
                 image = image.convert("RGB")
-            if image.mode not in ("1", "L", "RGB"):
+            elif image.mode not in ("1", "L", "RGB"):
                 raise ValueError(f"Unsupported image mode: {image.mode}")
+            elif image is source:
+                # The caller may reuse or close this image before to_pdf().
+                image = image.copy()
             name = Name.random(prefix="Im")
             li = LoadedImage(name, image)
             self._images.append(li)
