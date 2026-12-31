@@ -3140,11 +3140,58 @@ def test_colorkey_mask_indexed(bits, data, base):
     palette = b'\x00' * ncolors + b'\x80' * ncolors
     colorspace = Array([Name.Indexed, base, 1, String(palette)])
     pim = _colorkey_image(data, colorspace, bits, (3, 2), [1, 1])
+    opaque = pim.as_pil_image(apply_mask=False)
+    assert 'transparency' not in opaque.info
     im = pim.as_pil_image()
-    assert im.mode == 'RGBA'
-    assert list(im.getchannel('A').tobytes()) == [255, 0, 255, 0, 0, 255]
-    opaque = pim.as_pil_image(apply_mask=False).convert('RGB')
-    assert im.convert('RGB').tobytes() == opaque.tobytes()
+    if base == Name.DeviceCMYK:
+        assert im.mode == 'RGBA'  # Pillow has no CMYK palettes
+    else:
+        # The image keeps its palette and its pixels
+        assert im.mode == opaque.mode == 'P'
+        assert im.tobytes() == opaque.tobytes()
+        assert im.getpalette() == opaque.getpalette()
+    out = BytesIO()
+    assert pim.extract_to(stream=out) == '.png'
+    for result in im, Image.open(out):
+        assert result.has_transparency_data
+        rgba = result.convert('RGBA')
+        assert list(rgba.getchannel('A').tobytes()) == [255, 0, 255, 0, 0, 255]
+        assert rgba.convert('RGB').tobytes() == opaque.convert('RGB').tobytes()
+
+
+@pytest.mark.parametrize(
+    'mask, alpha',
+    [
+        ([1, 2], [255, 0, 0, 255]),
+        ([0, 255], [0, 0, 0, 0]),
+        ([3, 3], [255, 255, 255, 0]),
+        ([2, 1], [255, 255, 255, 255]),
+    ],
+)
+@pytest.mark.parametrize('bits, data', [(2, b'\x1b'), (8, b'\x00\x01\x02\x03')])
+def test_colorkey_mask_indexed_range(bits, data, mask, alpha):
+    colorspace = Array([Name.Indexed, Name.DeviceRGB, 3, String(bytes(range(12)))])
+    pim = _colorkey_image(data, colorspace, bits, (4, 1), mask)
+    out = BytesIO()
+    pim.extract_to(stream=out)
+    for im in pim.as_pil_image(), Image.open(out):
+        assert im.mode == 'P'
+        assert list(im.convert('RGBA').getchannel('A').tobytes()) == alpha
+
+
+@pytest.mark.parametrize('index', [0, 1])
+def test_colorkey_mask_ccitt_palette(sandwich, index):
+    xobj, _pdf = sandwich
+    palette = b'\xff\x00\x00\x00\x00\xff'
+    xobj.ColorSpace = Array([Name.Indexed, Name.DeviceRGB, 1, String(palette)])
+    xobj.Mask = Array([index, index])
+    im = PdfImage(xobj).as_pil_image()
+    assert im.mode == 'P'
+    colors = {color for _, color in im.convert('RGBA').getcolors()}
+    assert colors == {
+        (255, 0, 0, 0 if index == 0 else 255),
+        (0, 0, 255, 0 if index == 1 else 255),
+    }
 
 
 @pytest.mark.parametrize(

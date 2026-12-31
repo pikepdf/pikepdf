@@ -528,7 +528,10 @@ class PdfImage(PdfImageBase):
             apply_mask: If True (default), an attached soft mask (/SMask),
                 explicit mask or colour-key mask (/Mask) is composited into an
                 alpha channel, so an image with transparency is returned as
-                ``LA``/``RGBA``. Set to False to obtain the opaque base image
+                ``LA``/``RGBA``. A palette image (mode ``P``) with a colour-key
+                mask stays a palette image, and its ``info['transparency']``
+                tells which entries are transparent; use ``convert('RGBA')`` for
+                an alpha channel. Set to False to obtain the opaque base image
                 only. Images without a mask are unaffected.
 
         Caller must close the image.

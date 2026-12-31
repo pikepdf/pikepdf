@@ -39,7 +39,11 @@ the architecture notes on thread safety.
 - {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
   now apply a colour-key `/Mask` to indexed images, to grayscale images with 1, 2
   or 4 bits per component, and to CCITT and JBIG2 images. This is how many programs
-  store a GIF or PNG that has a transparent palette colour; it came out opaque. A
+  store a GIF or PNG that has a transparent palette colour; it came out opaque.
+  A palette image is still returned in mode `P`, with Pillow's
+  `info['transparency']` set; the other images now have an alpha channel, and an
+  image with a CMYK palette is saved as `.png` instead of `.tiff`. Pass
+  `apply_mask=False` to get the opaque image as before. A
   JPEG with such a mask raised `PdfError`, and is now extracted with it.
 - Fixed extracting inline images that are stencil masks (`/IM true`).
   {meth}`pikepdf.PdfInlineImage.as_pil_image`,

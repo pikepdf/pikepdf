@@ -265,7 +265,8 @@ when:
 - a non-identity `/Decode` array must be applied to a JPEG/JPEG 2000 (the codec
   is decoded so the remap can be baked into the output);
 - a soft mask (`/SMask`) or explicit/colour-key `/Mask` is composited into an
-  alpha channel, which needs a transparency-capable container (PNG);
+  alpha channel, which needs a transparency-capable container (PNG). A palette
+  image with a colour-key mask keeps its palette, with transparent entries;
 - a JPEG declares a non-default `/ColorTransform` (a YCCK CMYK or non-YCbCr RGB
   JPEG) and so cannot be written as a plain `.jpg`; Pillow decodes it, honouring
   the JPEG's own markers;

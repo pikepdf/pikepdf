@@ -127,9 +127,16 @@ def _mask_grayscale(im: Image.Image) -> Image.Image:
 def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
     """Composite an attached /SMask or /Mask into an alpha channel.
 
-    Returns *im* unchanged when no mask is present. Modes that cannot carry
-    an alpha channel (CMYK, LAB, I;16) are converted to RGBA with a warning.
+    Returns *im* unchanged when no mask is present. A colour-key mask of a palette
+    image makes entries of the palette transparent instead, which keeps the image's
+    mode and pixels. Modes that cannot carry an alpha channel (CMYK, LAB, I;16) are
+    converted to RGBA with a warning.
     """
+    if im.mode == 'P' and pim.indexed and not isinstance(pim.obj.get('/SMask'), Stream):
+        mask = pim.obj.get('/Mask')
+        if isinstance(mask, Array):
+            return _apply_colorkey_to_palette(pim, mask, im)
+
     alpha = build_alpha_band(pim, im.size)
     if alpha is None:
         return im
@@ -155,6 +162,37 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
         im.putalpha(alpha)
     im.info.update(info)
     return im
+
+
+def _apply_colorkey_to_palette(
+    pim: PdfImage, mask: Array, im: Image.Image
+) -> Image.Image:
+    """Mark the palette entries in a colour-key /Mask range as transparent.
+
+    Uses ``info['transparency']`` like Pillow does for a PNG or GIF: the index of the
+    entry if there is only one, or else the alpha of each entry as bytes.
+    """
+    ranges = _colorkey_ranges(mask)
+    if ranges is None or len(ranges) != 2:
+        return im
+    low, high = max(ranges[0], 0), min(ranges[1], (1 << pim.bits_per_component) - 1)
+    masked = list(range(low, high + 1))
+    if pim.bits_per_component == 1:
+        # Pillow gives the pixels of these images the values 0 and 255
+        masked = [255 * n for n in masked]
+    if len(masked) == 1:
+        im.info['transparency'] = masked[0]
+    elif masked:
+        im.info['transparency'] = bytes(0 if n in masked else 255 for n in range(256))
+    return im
+
+
+def _colorkey_ranges(mask: Array) -> list[int] | None:
+    """Return the numbers of a colour-key /Mask, or None if it is malformed."""
+    try:
+        return [int(v) for v in mask]
+    except (TypeError, ValueError):
+        return None
 
 
 def build_alpha_band(pim: PdfImage, base_size: tuple[int, int]) -> Image.Image | None:
@@ -215,9 +253,8 @@ def colorkey_alpha(
     The ranges are of samples as they are stored, before /Decode is applied. In an
     indexed image they are palette indices.
     """
-    try:
-        ranges = [int(v) for v in mask]
-    except (TypeError, ValueError):
+    ranges = _colorkey_ranges(mask)
+    if ranges is None:
         return None
     if pim.indexed or pim.mode in ('1', 'L'):
         if len(ranges) != 2:
