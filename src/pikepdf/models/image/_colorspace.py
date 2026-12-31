@@ -222,6 +222,8 @@ def mode(pim: PdfImageBase) -> str:
             raise NotImplementedError(
                 "Not sure how to handle PDF image of this type"
             ) from e
+        if m == 'L' and pim.bits_per_component == 16:
+            m = 'I;16'
     if m == '':
         raise NotImplementedError(
             "Not sure how to handle PDF image of this type"

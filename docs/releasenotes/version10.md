@@ -85,6 +85,9 @@ the architecture notes on thread safety.
   `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
   are now as long as the dashes. A `Decimal` wrote an invalid operator.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
+- Fixed extracting 16-bit grayscale images that have an ICC profile, which raised
+  {exc}`~pikepdf.exceptions.UnsupportedImageTypeError`.
+  {attr}`pikepdf.PdfImage.mode` of these images is now `I;16` instead of `L`.
 
 ## v10.21.0
 
