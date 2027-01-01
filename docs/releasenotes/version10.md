@@ -101,6 +101,15 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to` now
+  check that the stream holds enough data for the declared `/Width` and `/Height`
+  before allocating 8-bit, 16-bit and Lab images, as they already did for 1-, 2-
+  and 4-bit images. An RGB or Lab image was allocated in full first, so a stream
+  of a few bytes could use hundreds of megabytes. Truncated RGB, CMYK and Lab
+  images, and images with a CMYK palette, now raise
+  {exc}`~pikepdf.exceptions.ImageDecompressionError` instead of `ValueError`. An
+  image whose width or height is zero raises
+  {exc}`~pikepdf.exceptions.InvalidPdfImageError` instead of giving an empty image.
 
 ## v10.21.0
 

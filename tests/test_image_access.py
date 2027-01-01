@@ -2588,7 +2588,7 @@ def test_transcoded_jpeg_warns_once(restore_pixel_limits, declared):
     assert len(caught) == 1
 
 
-# --- Sub-byte unpacking of truncated image data ---------------------------
+# --- Truncated image data -------------------------------------------------
 
 
 @pytest.mark.parametrize('bits', [2, 4])
@@ -2708,7 +2708,106 @@ def test_truncated_8bit_image_raises(indexed):
             imbytes=b'\x00' * 1024,
         )
     )
-    with pytest.raises(ImageDecompressionError, match='buffer is not large enough'):
+    with pytest.raises(ImageDecompressionError, match='requires 4096 bytes'):
+        img.as_pil_image()
+
+
+def _sample_colorspace(name):
+    if name == 'Lab':
+        return Array([Name.Lab, Dictionary(WhitePoint=[0.9505, 1.0, 1.089])])
+    if name == 'IndexedCMYK':
+        return Array([Name.Indexed, Name.DeviceCMYK, 255, bytes(4 * 256)])
+    return Name('/' + name)
+
+
+_BYTE_SAMPLE_IMAGES = pytest.mark.parametrize(
+    'colorspace,bpc,bytes_per_pixel',
+    [
+        ('DeviceGray', 8, 1),
+        ('IndexedCMYK', 8, 1),
+        ('DeviceRGB', 8, 3),
+        ('DeviceCMYK', 8, 4),
+        ('Lab', 8, 3),
+        ('DeviceGray', 16, 2),
+        ('DeviceRGB', 16, 6),
+        ('DeviceCMYK', 16, 8),
+        ('Lab', 16, 6),
+    ],
+)
+
+
+@_BYTE_SAMPLE_IMAGES
+@pytest.mark.filterwarnings('ignore:16-bit .* image reduced to 8-bit')
+def test_truncated_image_raises_before_pillow(
+    monkeypatch, restore_pixel_limits, colorspace, bpc, bytes_per_pixel
+):
+    # Pillow allocates an RGB image before it notices that the data is short, so
+    # it must not be asked to create one.
+    def fail(*args, **kwargs):
+        pytest.fail("Pillow was asked to create an image")
+
+    monkeypatch.setattr(Image, 'frombuffer', fail)
+    monkeypatch.setattr(Image, 'frombytes', fail)
+    PdfImage.MAX_IMAGE_PIXELS = None
+    expected = 200000 * 200000 * bytes_per_pixel
+    pdf = pikepdf.new()
+    img = PdfImage(
+        _image_stream(
+            pdf,
+            bpc=bpc,
+            colorspace=_sample_colorspace(colorspace),
+            width=200000,
+            height=200000,
+            imbytes=b'\x00' * 10,
+        )
+    )
+    with pytest.raises(ImageDecompressionError, match=f'requires {expected} bytes'):
+        img.as_pil_image()
+    with pytest.raises(ImageDecompressionError, match=f'requires {expected} bytes'):
+        img.extract_to(stream=BytesIO())
+
+
+@_BYTE_SAMPLE_IMAGES
+@pytest.mark.filterwarnings('ignore:16-bit .* image reduced to 8-bit')
+def test_image_data_length_boundary(colorspace, bpc, bytes_per_pixel):
+    pdf = pikepdf.new()
+    needed = 5 * 3 * bytes_per_pixel
+    data = bytes(n % 256 for n in range(needed + 7))
+
+    def extract(length):
+        return PdfImage(
+            _image_stream(
+                pdf,
+                bpc=bpc,
+                colorspace=_sample_colorspace(colorspace),
+                width=5,
+                height=3,
+                imbytes=data[:length],
+            )
+        ).as_pil_image()
+
+    with pytest.raises(ImageDecompressionError, match='requires'):
+        extract(needed - 1)
+    im = extract(needed)
+    assert im.size == (5, 3)
+    # Surplus data is ignored
+    assert extract(needed + 7).tobytes() == im.tobytes()
+
+
+@pytest.mark.parametrize('width,height', [(0, 3), (5, 0), (-5, 3)])
+def test_rgb_image_rejects_nonpositive_size(width, height):
+    pdf = pikepdf.new()
+    img = PdfImage(
+        _image_stream(
+            pdf,
+            bpc=8,
+            colorspace=Name.DeviceRGB,
+            width=width,
+            height=height,
+            imbytes=b'\x00' * 45,
+        )
+    )
+    with pytest.raises(InvalidPdfImageError, match='invalid dimensions'):
         img.as_pil_image()
 
 

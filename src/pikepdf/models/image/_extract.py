@@ -26,7 +26,6 @@ from pikepdf._core import Pdf, StreamDecodeLevel
 from pikepdf.models import _transcoding
 from pikepdf.models._image_exceptions import (
     HifiPrintImageNotTranscodableError,
-    ImageDecompressionError,
     InvalidPdfImageError,
     UnsupportedImageTypeError,
 )
@@ -252,6 +251,24 @@ def extract_direct_jpx(
     return '.jp2'
 
 
+def _read_samples(pim: PdfImage, *, components: int, bits: int) -> bytes:
+    """Read the samples of an image, checking that none are missing.
+
+    Pillow allocates some images before it notices that the data is short, so
+    read samples with this function before passing them to Pillow.
+    """
+    data = pim.read_bytes()
+    _transcoding.check_image_data_length(len(data), pim.size, components, bits)
+    return data
+
+
+def _sample_buffer(pim: PdfImage, *, components: int) -> memoryview:
+    """Access 8-bit samples without copying, checking that none are missing."""
+    buffer = memoryview(pim.get_stream_buffer())
+    _transcoding.check_image_data_length(buffer.nbytes, pim.size, components, 8)
+    return buffer
+
+
 def _transcoded_1248bits(pim: PdfImage, *, apply_decode_array: bool) -> Image.Image:
     """Extract an image when there are 1/2/4/8 bits packed in byte data."""
     stride = 0  # tell Pillow to calculate stride from line width
@@ -261,7 +278,7 @@ def _transcoded_1248bits(pim: PdfImage, *, apply_decode_array: bool) -> Image.Im
             pim.read_bytes(), pim.size, pim.bits_per_component, scale
         )
     elif pim.bits_per_component == 8:
-        buffer = cast(memoryview, pim.get_stream_buffer())
+        buffer = _sample_buffer(pim, components=1)
     else:
         raise InvalidPdfImageError("BitsPerComponent must be 1, 2, 4, or 8")
 
@@ -292,7 +309,8 @@ def _transcoded_16bit(pim: PdfImage) -> Image.Image:
     if pim.indexed:
         raise UnsupportedImageTypeError("16-bit indexed images are not supported")
     if pim.mode == 'I;16':
-        return _transcoding.image_from_int16_buffer(pim.read_bytes(), pim.size)
+        data = _read_samples(pim, components=1, bits=16)
+        return _transcoding.image_from_int16_buffer(data, pim.size)
     if pim.mode in ('RGB', 'CMYK'):
         warnings.warn(
             f"16-bit {pim.mode} image reduced to 8-bit: Pillow has no "
@@ -300,7 +318,8 @@ def _transcoded_16bit(pim: PdfImage) -> Image.Image:
             UserWarning,
             stacklevel=3,
         )
-        data8 = _transcoding.downconvert_int16_to_8bit(pim.read_bytes())
+        data = _read_samples(pim, components=len(pim.mode), bits=16)
+        data8 = _transcoding.downconvert_int16_to_8bit(data)
         return Image.frombuffer(pim.mode, pim.size, data8, 'raw', pim.mode, 0, 1)
     raise UnsupportedImageTypeError(repr(pim) + ", " + repr(pim.obj))
 
@@ -317,9 +336,11 @@ def _transcoded_lab(pim: PdfImage) -> Image.Image:
     from PIL import Image
 
     if pim.bits_per_component == 16:
-        raw = _transcoding.downconvert_int16_to_8bit(pim.read_bytes())
+        raw = _transcoding.downconvert_int16_to_8bit(
+            _read_samples(pim, components=3, bits=16)
+        )
     elif pim.bits_per_component == 8:
-        raw = pim.read_bytes()
+        raw = _read_samples(pim, components=3, bits=8)
     else:
         raise UnsupportedImageTypeError("Lab images must be 8 or 16 bits per component")
 
@@ -351,23 +372,7 @@ def _transcoded_1bit(pim: PdfImage, *, apply_decode_array: bool) -> Image.Image:
 
     if not pim.image_mask and pim.mode in ('RGB', 'CMYK'):
         raise UnsupportedImageTypeError("1-bit RGB and CMYK are not supported")
-    data = pim.read_bytes()
-
-    # Pillow's '1' mode stores a byte per pixel, and Image.frombytes allocates
-    # the whole image before it discovers the data is short -- so, as in
-    # unpack_subbyte_pixels, the declared /Width and /Height must be backed by
-    # real data first. A 1-bit row occupies ceil(width / 8) bytes (rows begin on
-    # a byte boundary, ISO 32000-2 §8.9.3).
-    width, height = pim.size
-    if width <= 0 or height <= 0:
-        raise InvalidPdfImageError(f"Image has invalid dimensions {width}x{height}")
-    expected = ((width + 7) // 8) * height
-    if len(data) < expected:
-        raise ImageDecompressionError(
-            f"Image data is {len(data)} bytes, but a {width}x{height} image "
-            f"at 1 bit per component requires {expected} bytes"
-        )
-
+    data = _read_samples(pim, components=1, bits=1)
     im = Image.frombytes('1', pim.size, data)
 
     sample_palette = _sample_palette(pim, apply_decode_array=apply_decode_array)
@@ -467,11 +472,11 @@ def extract_transcoded(
     elif pim.mode == 'RGB' and pim.bits_per_component == 8:
         # Cannot use the zero-copy .get_stream_buffer here, we have 3-byte
         # RGB and Pillow needs RGBX.
-        im = Image.frombuffer('RGB', pim.size, pim.read_bytes(), 'raw', 'RGB', 0, 1)
+        data = _read_samples(pim, components=3, bits=8)
+        im = Image.frombuffer('RGB', pim.size, data, 'raw', 'RGB', 0, 1)
     elif pim.mode == 'CMYK' and pim.bits_per_component == 8:
-        im = Image.frombuffer(
-            'CMYK', pim.size, pim.get_stream_buffer(), 'raw', 'CMYK', 0, 1
-        )
+        buffer = _sample_buffer(pim, components=4)
+        im = Image.frombuffer('CMYK', pim.size, buffer, 'raw', 'CMYK', 0, 1)
     # elif pim.mode == '1':
     elif pim.bits_per_component == 1:
         im = _transcoded_1bit(pim, apply_decode_array=apply_decode_array)
