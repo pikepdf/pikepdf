@@ -94,6 +94,9 @@ the architecture notes on thread safety.
 - Fixed {class}`pikepdf.form.RadioButtonGroup` for a group with one button that is
   stored in the same dictionary as the group. It had no options, and setting its
   value raised `AttributeError` after changing only part of the field.
+- Fixed extracting 16-bit grayscale images that have an ICC profile, which raised
+  {exc}`~pikepdf.exceptions.UnsupportedImageTypeError`.
+  {attr}`pikepdf.PdfImage.mode` of these images is now `I;16` instead of `L`.
 
 ## v10.21.0
 

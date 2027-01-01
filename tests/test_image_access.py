@@ -2904,6 +2904,50 @@ def test_16bit_gray_extract():
     assert im.getpixel((1, 1)) == 65535
 
 
+def _bpc16_gray_icc_image(icc_bytes, imbytes, **kwargs):
+    pdf = pikepdf.new()
+    icc_stream = pdf.make_stream(icc_bytes)
+    icc_stream.N = 1
+    colorspace = Array([Name.ICCBased, icc_stream])
+    imobj = _image_stream(
+        pdf, bpc=16, colorspace=colorspace, width=2, height=2, imbytes=imbytes
+    )
+    for k, v in kwargs.items():
+        imobj[Name(f'/{k}')] = v
+    pim = PdfImage(imobj)
+    pim._set_pdf_source(pdf)
+    return pim
+
+
+def test_16bit_gray_icc_extract(resources):
+    imbytes = b'\x00\x00\x01\x00\x80\x00\xff\xff'
+    pim = _bpc16_gray_icc_image((resources / 'Gray.icc').read_bytes(), imbytes)
+    assert pim.mode == 'I;16'
+    bio = BytesIO()
+    assert pim.extract_to(stream=bio) == '.png'
+    bio.seek(0)
+    im = Image.open(bio)
+    assert im.mode == 'I;16'
+    assert im.getpixel((0, 0)) == 0
+    assert im.getpixel((1, 0)) == 256
+    assert im.getpixel((0, 1)) == 32768
+    assert im.getpixel((1, 1)) == 65535
+    profile = ImageCms.ImageCmsProfile(BytesIO(im.info['icc_profile']))
+    assert profile.profile.xcolor_space == 'GRAY'
+
+
+def test_16bit_gray_icc_decode_reversal(resources):
+    imbytes = b'\x00\x00\x80\x00\xff\xff\x01\x00'
+    pim = _bpc16_gray_icc_image(
+        (resources / 'Gray.icc').read_bytes(), imbytes, Decode=[1.0, 0.0]
+    )
+    im = pim.as_pil_image()
+    assert im.getpixel((0, 0)) == 65535
+    assert im.getpixel((1, 0)) == 65535 - 32768
+    assert im.getpixel((0, 1)) == 0
+    assert im.getpixel((1, 1)) == 65535 - 256
+
+
 def test_16bit_gray_png_roundtrip():
     imbytes = b'\x00\x00\x01\x00\x80\x00\xff\xff'
     pim = _bpc16_image(Name.DeviceGray, 2, 2, imbytes)
