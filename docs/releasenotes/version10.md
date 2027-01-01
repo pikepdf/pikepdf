@@ -28,6 +28,9 @@ the architecture notes on thread safety.
 - Fixed {class}`pikepdf.form.ChoiceField` ignoring options inherited from a
   parent field. The options can now be listed and selected, including pairs
   of export values and display labels.
+- {attr}`pikepdf.models.PdfMetadata.pdfa_status` is now `'4'` for a file that
+  claims PDF/A-4. It was empty, as if the file made no claim, because PDF/A-4
+  has no conformance level unless the file is PDF/A-4e or PDF/A-4f.
 
 ## v10.21.0
 
