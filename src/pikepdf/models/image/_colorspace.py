@@ -197,7 +197,10 @@ def mode(pim: PdfImageBase) -> str:
     mode.
     """
     m = ''
-    if pim.is_device_n:
+    if pim.image_mask:
+        # A stencil mask has no colour space; it extracts as a bilevel image.
+        m = '1'
+    elif pim.is_device_n:
         m = 'DeviceN'
     elif pim.is_separation:
         m = 'Separation'

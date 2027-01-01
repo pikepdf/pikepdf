@@ -831,11 +831,31 @@ def test_inline_stencil_mask_extracts(decode, first_two_pixels):
     data = b'\xaa' * 8
     iimage, pdf = _inline_image(b'/IM true /W 8 /H 8 ' + decode, data)
     with pdf:
+        assert iimage.mode == '1'
         im = iimage.as_pil_image()
         assert (im.mode, im.size) == ('1', (8, 8))
         assert (im.getpixel((0, 0)), im.getpixel((1, 0))) == first_two_pixels
         assert iimage.read_bytes().startswith(data)
         assert iimage.extract_to(stream=BytesIO()) == '.png'
+
+
+def test_stencil_mask_image_mode():
+    """A stencil mask XObject reports the mode it extracts as (ISO 32000-2, 8.9.6.2)."""
+    with Pdf.new() as pdf:
+        pdf.add_blank_page(page_size=(72, 72))
+        mask = Stream(
+            pdf,
+            b'\xaa' * 8,
+            Width=8,
+            Height=8,
+            ImageMask=True,
+            BitsPerComponent=1,
+            Type=Name.XObject,
+            Subtype=Name.Image,
+        )
+        pim = PdfImage(mask)
+        assert pim.mode == '1'
+        assert pim.as_pil_image().mode == pim.mode
 
 
 def _inline_image(dict_fragment: bytes, data: bytes = b'\x00' * 48):

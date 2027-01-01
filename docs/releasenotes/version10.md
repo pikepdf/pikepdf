@@ -21,6 +21,9 @@ the architecture notes on thread safety.
 - The warning from {meth}`pikepdf.Pdf.save` about orphaned form widgets now says
   that they may already have been in the input file. It read as if pages had been
   copied, even when a file was only opened and saved. {issue}`834`
+- {attr}`pikepdf.PdfImage.mode` and {attr}`pikepdf.PdfInlineImage.mode` now
+  return `'1'` for a stencil mask (`/ImageMask true`), the mode it extracts
+  as. They raised `NotImplementedError`, because a mask has no colour space.
 - {meth}`pikepdf.Pdf.add_pages_from` no longer adds the fields of a multi-page
   form again for each page that has some of them. The copies had names such as
   `form1[0]+1`, fields under the original name could be missing from the page, and
