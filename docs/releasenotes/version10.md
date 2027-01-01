@@ -80,6 +80,11 @@ the architecture notes on thread safety.
   image with a CMYK palette is saved as `.png` instead of `.tiff`. Pass
   `apply_mask=False` to get the opaque image as before. A
   JPEG with such a mask raised `PdfError`, and is now extracted with it.
+- Fixed drawing dashed lines on a {class}`pikepdf.canvas.Canvas`. A line was drawn
+  twice, forth and back, so its dashes could cover its gaps. One number, as in
+  `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
+  are now as long as the dashes. A `Decimal` wrote an invalid operator.
+  Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
 
 ## v10.21.0
 
