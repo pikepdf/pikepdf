@@ -48,3 +48,7 @@ The `pikepdf.canvas` provides a low-level PDF rendering API.
 .. autoapiclass:: pikepdf.canvas.SimpleFont
     :members:
 ```
+
+```{eval-rst}
+.. autoapidata:: pikepdf.canvas.FontBytes
+```

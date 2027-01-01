@@ -37,6 +37,11 @@ _COLUMNS = {
 _COURIER = {'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'}
 
 
+def is_standard_latin_font(font_name: str) -> bool:
+    """Return True for the standard 14 fonts other than Symbol and ZapfDingbats."""
+    return font_name in _COLUMNS or font_name in _COURIER
+
+
 def standard_font_width(font_name: str, char: str) -> int | None:
     """Return the width of a character in a standard font, in glyph space units.
 

@@ -16,6 +16,7 @@ isn't possible (or desirable) with reportlab or other libraries.
 from __future__ import annotations
 
 import logging
+import warnings
 from abc import ABC, abstractmethod
 from collections import namedtuple
 from collections.abc import Iterable, Iterator, Sequence
@@ -25,11 +26,11 @@ from decimal import Decimal
 from enum import Enum
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, cast
+from typing import TYPE_CHECKING, Any, NewType, Self
 
 from pikepdf._core import ContentStreamInstruction, Matrix, Pdf, unbox
 from pikepdf._data import CHARNAMES_TO_UNICODE
-from pikepdf._font_metrics import standard_font_width
+from pikepdf._font_metrics import is_standard_latin_font, standard_font_width
 from pikepdf.models import unparse_content_stream
 from pikepdf.objects import Array, Dictionary, Name, Operator, Stream, String
 
@@ -57,8 +58,37 @@ _ENCODING_CODECS = {
     '/PDFDocEncoding': 'pdfdoc_pikepdf',
 }
 
-# The codes below 128 whose character in StandardEncoding is not the one of ASCII
-_STANDARD_QUOTES = {ord("'"): '\u2019', ord('`'): '\u2018'}
+# StandardEncoding (D.2). It is ASCII with other quotes, and these codes from 0xA1. A
+# space stands for a code that is not used. Control characters stand for themselves, as
+# in Python's codecs for the other encodings.
+_STANDARD_ENCODING = {code: chr(code) for code in range(0x7F)}
+_STANDARD_ENCODING |= {ord("'"): '\u2019', ord('`'): '\u2018'}
+_STANDARD_ENCODING |= {
+    code: char
+    for code, char in enumerate(
+        "\u00a1\u00a2\u00a3\u2044\u00a5\u0192\u00a7\u00a4'\u201c\u00ab\u2039\u203a"
+        '\ufb01\ufb02 \u2013\u2020\u2021\u00b7 \u00b6\u2022\u201a\u201e\u201d\u00bb'
+        '\u2026\u2030 \u00bf `\u00b4\u02c6\u02dc\u00af\u02d8\u02d9\u00a8 \u02da\u00b8'
+        ' \u02dd\u02db\u02c7\u2014                \u00c6 \u00aa    \u0141\u00d8\u0152'
+        '\u00ba     \u00e6   \u0131  \u0142\u00f8\u0153\u00df',
+        start=0xA1,
+    )
+    if char != ' '
+}
+_STANDARD_ENCODING_CODES = {char: code for code, char in _STANDARD_ENCODING.items()}
+
+_REPLACEMENT = '\ufffd'
+
+FontBytes = NewType('FontBytes', bytes)
+"""Text encoded for one particular font, as a string of character codes.
+
+These are the bytes that text-showing operators such as ``Tj`` take. They only have
+a meaning together with the font that is selected when they are shown: its encoding
+says which glyph each code draws. They are not Unicode, not glyph IDs, and not CIDs.
+Bytes that were encoded for one font may show different text in another.
+
+.. versionadded:: 10.22
+"""
 
 
 Color = namedtuple('Color', ['red', 'green', 'blue', 'alpha'])
@@ -142,8 +172,19 @@ class DimensionedFont(Font):
         """The max height of the font below the baseline."""
 
     @abstractmethod
-    def encode(self, text: str) -> bytes:
-        """Encode a string in the encoding used by this font."""
+    def encode(self, text: str) -> FontBytes:
+        """Encode text as character codes of this font.
+
+        The result is only meaningful for showing text with this font. See
+        :data:`FontBytes`.
+        """
+
+    def decode(self, encoded: bytes) -> str:
+        """Decode character codes of this font to text; the inverse of encode().
+
+        .. versionadded:: 10.22
+        """
+        raise NotImplementedError()
 
 
 class Helvetica(Font):
@@ -319,31 +360,55 @@ class SimpleFont(DimensionedFont):
         base_font = self.data.get(Name.BaseFont)
         if not isinstance(base_font, Name):
             return None
-        text = self._decode_char(char)
-        return standard_font_width(str(base_font)[1:], text) if text else None
-
-    def _decode_char(self, char: int) -> str | None:
-        """Return the character that a code draws, or None if it is not known."""
         if not 0 <= char <= 255:
             return None
+        name = self._differences.get(char)
+        if name is not None and str(name) not in CHARNAMES_TO_UNICODE:
+            return None  # decode() would guess, but the font may not have the glyph
+        try:
+            text = self.decode(bytes([char]))
+        except (NotImplementedError, TypeError, ValueError):
+            return None
+        return standard_font_width(str(base_font)[1:], text)
+
+    def _base_encoding(self) -> str | None:
+        """Return the name of the encoding that /Differences, if any, modifies.
+
+        If the font does not name one, this is its default base encoding (Table 112).
+        That is StandardEncoding for a nonsymbolic font that is not embedded. For other
+        fonts it is built into the font program, which we don't read; returns None.
+        """
         encoding = self.data.get(Name.Encoding)
         if isinstance(encoding, Dictionary):
-            name = self._differences.get(char)
-            if name is not None:
-                return CHARNAMES_TO_UNICODE.get(str(name))
             encoding = encoding.get(Name.BaseEncoding)
-        codec = _ENCODING_CODECS.get(str(encoding))
-        if codec is not None:
-            return bytes([char]).decode(codec, errors='ignore')
-        # Without another encoding, the fonts for Latin text use StandardEncoding. It
-        # only differs from ASCII in the shape of its quotes.
-        return _STANDARD_QUOTES.get(char, chr(char)) if char < 128 else None
+        elif encoding is not None and not isinstance(encoding, Name):
+            raise TypeError(f'Unsupported encoding type: {type(encoding)}')
+        if isinstance(encoding, Name):
+            return str(encoding)
+        descriptor = self.data.get(Name.FontDescriptor)
+        if isinstance(descriptor, Dictionary) and any(
+            key in descriptor for key in (Name.FontFile, Name.FontFile2, Name.FontFile3)
+        ):
+            return None
+        base_font = self.data.get(Name.BaseFont)
+        if isinstance(base_font, Name) and is_standard_latin_font(str(base_font)[1:]):
+            return '/StandardEncoding'
+        flags = self._descriptor_number(Name.Flags)
+        nonsymbolic = 1 << 5  # Table 121
+        if isinstance(flags, int) and flags & nonsymbolic:
+            return '/StandardEncoding'
+        return None
 
     @property
     def _differences(self) -> dict[int, Name]:
         """The glyph names by code of the /Differences of the encoding."""
         if self._diffmap_names is None:
-            differences = self.data.Encoding.get(Name.Differences)
+            encoding = self.data.get(Name.Encoding)
+            differences = (
+                encoding.get(Name.Differences)
+                if isinstance(encoding, Dictionary)
+                else None
+            )
             # If a code is listed more than once, its last name counts
             self._diffmap_names = (
                 dict(_parse_differences_map(differences))
@@ -382,82 +447,152 @@ class SimpleFont(DimensionedFont):
         glyph_space_ratio = Decimal(1000)
         return (width * glyph_space_ratio) / fontsize
 
-    def encode(self, text: str) -> bytes:
-        """Encode a string in the encoding used by this font.
+    def encode(self, text: str) -> FontBytes:
+        """Encode text as character codes of this font.
 
-        This currently only works with fonts that use the WinAnsiEncoding or the
-        MacRomanEncoding. Differences maps are supported, though with a limited
-        set of recognized character names.
+        Each byte of the result is a character code: an index into the encoding of
+        this font, which gives the name of the glyph to draw (9.6.5). The bytes are
+        meant for showing text while this font is selected, for example with
+        :meth:`ContentStreamBuilder.show_text`, and have no meaning without it. They
+        are neither glyph IDs, nor CIDs, nor text in a general-purpose encoding, even
+        if they often resemble ASCII or Windows-1252.
+
+        Fonts that use WinAnsiEncoding, MacRomanEncoding, StandardEncoding or
+        PDFDocEncoding are supported, as are Differences arrays, though with a limited
+        set of recognized character names. If the font does not name its base encoding,
+        its default is used, which is StandardEncoding for a nonsymbolic font that is
+        not embedded. The encoding built into a font program is not read. With
+        a Differences array it is assumed to include ASCII.
+
+        A character that a Differences array leaves without a code is skipped, with a
+        logged warning.
+
+        Raises:
+            UnicodeEncodeError: The named encoding does not have the character.
+            NotImplementedError: The encoding is unknown or not supported.
         """
-        if Name.Encoding not in self.data:
-            # This is allowed by the spec, and if I understand correctly has the same
-            # meaning as StandardEncoding.
-            raise NotImplementedError(
-                'Cannot encode without explicitly defined encoding'
-            )
-        if isinstance(self.data.Encoding, Name):
-            return self._encode_named(text, self.data.Encoding)
-        if isinstance(self.data.Encoding, Dictionary):
-            encoding_dict = self.data.Encoding
-            if Name.Differences in encoding_dict:
-                base_encoding = encoding_dict.get(Name.BaseEncoding)
-                # Returns a bytearray, although this method declares bytes
-                return self._encode_diffmap(  # type: ignore[return-value]
-                    text,
-                    cast(Array, encoding_dict.Differences),
-                    cast('Name | None', base_encoding),
-                )
-            if Name.BaseEncoding not in encoding_dict:
-                raise NotImplementedError(
-                    'Cannot encode without explicitly defined encoding'
-                )
-            return self._encode_named(text, cast(Name, encoding_dict.BaseEncoding))
-        raise TypeError(f'Unsupported encoding type: {type(self.data.Encoding)}')
+        base = self._base_encoding()
+        if self._differences:
+            return self._encode_diffmap(text, base)
+        if base is None:
+            raise NotImplementedError('Cannot encode with the built-in encoding')
+        return FontBytes(self._encode_named(text, base))
 
-    def _encode_named(self, text: str, encoding: Name) -> bytes:
-        if encoding == Name.StandardEncoding:
-            # Standard encoding is defined as "whatever the underlying font uses by
-            # default", but we have no good way to detect that.
-            raise NotImplementedError('Cannot encode to StandardEncoding')
-        if encoding == Name.WinAnsiEncoding:
-            return text.encode('cp1252')
-        if encoding == Name.MacRomanEncoding:
-            return text.encode('mac_roman')
-        if encoding == Name.MacExpertEncoding:
+    def decode(self, encoded: bytes) -> str:
+        """Decode character codes of this font to text.
+
+        This is the inverse of :meth:`encode`, and handles the encoding of the font in
+        the same way. A code that does not stand for a known character is decoded as
+        U+FFFD, the replacement character. Since a font may draw several characters
+        with one glyph, such as a hyphen and a soft hyphen, the result can differ from
+        the text that was encoded.
+
+        This only considers /Encoding. To extract text from a PDF, /ToUnicode should
+        take precedence (9.10.2).
+
+        Raises:
+            NotImplementedError: The encoding is unknown or not supported.
+
+        .. versionadded:: 10.22
+        """
+        base = self._base_encoding()
+        names = self._differences
+        if base is None and not names:
+            raise NotImplementedError('Cannot decode with the built-in encoding')
+        result = []
+        for code in encoded:
+            name = names.get(code)
+            if name is not None:
+                if name == Name('/.notdef'):
+                    result.append(_REPLACEMENT)
+                    continue
+                if (char := CHARNAMES_TO_UNICODE.get(str(name))) is not None:
+                    result.append(char)
+                    continue
+                # Names such as /g65 don't tell the character, see _may_draw()
+            result.append(self._decode_named(code, base))
+        return ''.join(result)
+
+    def _encode_named(self, text: str, encoding: str) -> bytes:
+        if encoding == '/StandardEncoding':
+            return self._encode_standard(text)
+        if encoding == '/MacRomanEncoding':
+            # PDF keeps the currency sign where Mac OS now has the Euro sign (D.2)
+            if '\u20ac' in text:
+                index = text.index('\u20ac')
+                raise UnicodeEncodeError(
+                    'MacRomanEncoding', text, index, index + 1, 'character not encoded'
+                )
+            return text.replace('\u00a4', '\u20ac').encode('mac_roman')
+        return text.encode(self._codec(encoding))
+
+    def _encode_standard(self, text: str) -> bytes:
+        try:
+            return bytes(_STANDARD_ENCODING_CODES[char] for char in text)
+        except KeyError as e:
+            index = text.index(e.args[0])
+            raise UnicodeEncodeError(
+                'StandardEncoding', text, index, index + 1, 'character not encoded'
+            ) from None
+
+    def _decode_named(self, code: int, encoding: str | None) -> str:
+        """Return the character of a code in a base encoding, or U+FFFD."""
+        if encoding is None:
+            # As when encoding, assume that a built-in encoding includes ASCII
+            return chr(code) if code < 128 else _REPLACEMENT
+        if encoding == '/StandardEncoding':
+            return _STANDARD_ENCODING.get(code, _REPLACEMENT)
+        if encoding == '/MacRomanEncoding' and code == 0xDB:
+            return '\u00a4'
+        char = bytes([code]).decode(self._codec(encoding), errors='replace')
+        if encoding == '/WinAnsiEncoding' and (code == 0x7F or char == _REPLACEMENT):
+            return '\u2022'  # Unused codes are bullets (D.2)
+        return char
+
+    @staticmethod
+    def _codec(encoding: str) -> str:
+        if encoding == '/MacExpertEncoding':
             # D.4 describes this character set if we want to implement a codec. However,
             # it doesn't seem actually useful to me.
-            raise NotImplementedError('Cannot encode to MacExpertEncoding')
-        if encoding == Name.PDFDocEncoding:
-            # The spec says this is generally not used to show text, but includes it as
-            # an option anyway, so we'll do the same.
-            return text.encode('pdfdoc_pikepdf')
-        raise ValueError('Unknown encoding:', encoding)
+            raise NotImplementedError('MacExpertEncoding is not supported')
+        try:
+            return _ENCODING_CODECS[encoding]
+        except KeyError:
+            raise ValueError('Unknown encoding:', encoding) from None
 
-    def _encode_diffmap(
-        self, text: str, diffmap: Array, base_encoding: Name | None = None
-    ) -> bytearray:
+    def _encode_diffmap(self, text: str, base_encoding: str | None) -> FontBytes:
         names = self._differences
         if self._diffmap_cache is None:
             self._diffmap_cache = _differences_map_lookup(names.items())
+        encoding = self.data.Encoding
+        explicit_base = isinstance(encoding, Dictionary) and (
+            Name.BaseEncoding in encoding
+        )
         result = bytearray()
         for char in text:
             if char in self._diffmap_cache:
                 result.append(self._diffmap_cache[char])
                 continue
-            if base_encoding is not None:
-                encoded = self._encode_named(char, base_encoding)
-            elif char.isascii():
-                encoded = bytes([ord(char)])
+            error = None
+            encoded = b''
+            if base_encoding is None:
+                if char.isascii():
+                    encoded = bytes([ord(char)])
             else:
-                encoded = b''
+                try:
+                    encoded = self._encode_named(char, base_encoding)
+                except UnicodeEncodeError as e:
+                    error = e
             if encoded and _may_draw(names.get(encoded[0]), char):
                 result.extend(encoded)
             elif _LOOKALIKES.get(char) in self._diffmap_cache:
                 result.append(self._diffmap_cache[_LOOKALIKES[char]])
+            elif error is not None and explicit_base:
+                raise error
             else:
                 # Can't map character
                 log.warning(f"No mapping for {char!r} in current encoding; skipped")
-        return result
+        return FontBytes(bytes(result))
 
     def text_width(
         self,
@@ -571,6 +706,18 @@ def _differences_map_lookup(entries: Iterable[tuple[int, Name]]) -> dict[str, in
         except KeyError:
             log.warning(f"Unknown character name in difference map: {name!s}")
     return diff
+
+
+def _warn_if_str(*encoded: object) -> None:
+    """Warn if text to show is a str, which no font can be expected to decode."""
+    if any(isinstance(item, str) for item in encoded):
+        warnings.warn(
+            "Showing text from a str is deprecated and will be an error in pikepdf 11. "
+            "The font would interpret it as character codes, so it may show the wrong "
+            "text. Pass bytes, such as those returned by SimpleFont.encode().",
+            DeprecationWarning,
+            stacklevel=3,
+        )
 
 
 class ContentStreamBuilder:
@@ -726,8 +873,13 @@ class ContentStreamBuilder:
     def show_text(self, encoded: bytes) -> Self:
         """Show text.
 
-        The text must be encoded in character codes expected by the font.
+        The text must be encoded in character codes expected by the font, see
+        :data:`FontBytes`.
+
+        .. deprecated:: 10.22
+            Passing a ``str`` is deprecated, and will be an error in pikepdf 11.
         """
+        _warn_if_str(encoded)
         # [ <text string> ] TJ
         # operands need to be enclosed in Array
         # There is a Tj operator (lowercase j) which does not have this requirement,
@@ -748,8 +900,13 @@ class ContentStreamBuilder:
         For horizontal writing, positive values move the cursor left, and negative
         right. For vertical writing, positive values move down and negative up.
 
-        The text must be encoded in character codes expected by the font.
+        The text must be encoded in character codes expected by the font, see
+        :data:`FontBytes`.
+
+        .. deprecated:: 10.22
+            Passing a ``str`` is deprecated, and will be an error in pikepdf 11.
         """
+        _warn_if_str(*parts)
         inst = ContentStreamInstruction(
             [
                 Array(
@@ -764,11 +921,16 @@ class ContentStreamBuilder:
     def show_text_line(self, encoded: bytes) -> Self:
         """Advance to the next line and show text.
 
-        The text must be encoded in character codes expected by the font.
+        The text must be encoded in character codes expected by the font, see
+        :data:`FontBytes`.
 
         This is functionally equivalent to ``move_cursor_new_line()`` followed by
         ``show_text_string(encoded)``, but in a single operation.
+
+        .. deprecated:: 10.22
+            Passing a ``str`` is deprecated, and will be an error in pikepdf 11.
         """
+        _warn_if_str(encoded)
         inst = ContentStreamInstruction([String(encoded)], Operator("'"))
         self._append(inst)
         return self
@@ -778,12 +940,17 @@ class ContentStreamBuilder:
     ) -> Self:
         """Advance to the next line and show text.
 
-        The text must be encoded in character codes expected by the font.
+        The text must be encoded in character codes expected by the font, see
+        :data:`FontBytes`.
 
         This is functionally equivalent to ``set_text_char_spacing(char_spacing)`` and
         ``set_text_word_spacing()``, followed by ``move_cursor_new_line()`` and then
         ``show_text(encoded)``, all in a single operation.
+
+        .. deprecated:: 10.22
+            Passing a ``str`` is deprecated, and will be an error in pikepdf 11.
         """
+        _warn_if_str(encoded)
         inst = ContentStreamInstruction(
             [word_spacing, char_spacing, String(encoded)], Operator('"')
         )

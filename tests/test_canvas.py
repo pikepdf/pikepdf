@@ -269,6 +269,129 @@ class TestSimpleFont:
         assert font.encode('C') == b'C'
 
 
+class TestSimpleFontDecode:
+    """decode() is the inverse of encode(): character codes to text."""
+
+    @pytest.mark.parametrize(
+        'encoding, text, codes',
+        [
+            ('/WinAnsiEncoding', 'caf\u00e9 \u20ac', b'caf\xe9 \x80'),
+            ('/MacRomanEncoding', 'caf\u00e9 \u00a4', b'caf\x8e \xdb'),
+            ('/PDFDocEncoding', '\u2022\u20ac', b'\x80\xa0'),
+            ('/StandardEncoding', "\ufb01 '\u2019`\u00df", b"\xae \xa9'\xc1\xfb"),
+        ],
+    )
+    @pytest.mark.parametrize('as_base', [False, True])
+    def test_named_encoding(self, encoding, text, codes, as_base):
+        value = Name(encoding)
+        if as_base:
+            value = pikepdf.Dictionary(BaseEncoding=value)
+        font = _bare_font(Encoding=value)
+        assert font.encode(text) == codes
+        assert font.decode(codes) == text
+
+    def test_differences_override_base(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding,
+                Differences=[65, Name.eacute, Name('/.notdef'), Name('/g67')],
+            )
+        )
+        # /g67 does not name a character, so the base encoding is the best guess
+        assert font.decode(b'ABCD') == '\u00e9\ufffdCD'
+
+    @pytest.mark.parametrize(
+        'mode', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+    )
+    @pytest.mark.parametrize('differences', [None, 'eacute'])
+    def test_default_base_is_standard_encoding(self, mode, differences):
+        # ISO 32000-2, Table 112: the default base encoding of a nonsymbolic font
+        # that is not embedded is StandardEncoding.
+        with mode():
+            for entries in (
+                {'BaseFont': Name.Helvetica},
+                {
+                    'BaseFont': Name.Other,
+                    'FontDescriptor': pikepdf.Dictionary(Flags=32),
+                },
+            ):
+                font = _bare_font(**entries)
+                if differences is None:
+                    del font.data.Encoding
+                else:
+                    font.data.Encoding = pikepdf.Dictionary(
+                        Differences=[200, Name.eacute]
+                    )
+                assert font.decode(b"'\xaeA") == '\u2019\ufb01A'
+                assert font.encode('\u2019\ufb01A') == b"'\xaeA"
+
+    @pytest.mark.parametrize(
+        'entries',
+        [
+            {'BaseFont': '/Symbol'},
+            {'BaseFont': '/Other'},
+            {'embedded': True},
+        ],
+    )
+    def test_unknown_built_in_encoding(self, entries):
+        font = _bare_font()
+        if 'BaseFont' in entries:
+            font.data.BaseFont = Name(entries['BaseFont'])
+        else:
+            font.data.FontDescriptor = pikepdf.Dictionary(Flags=32, FontFile3=1)
+        del font.data.Encoding
+        with pytest.raises(NotImplementedError):
+            font.encode('A')
+        with pytest.raises(NotImplementedError):
+            font.decode(b'A')
+        # With /Differences, ASCII is the best guess for the other codes
+        font.data.Encoding = pikepdf.Dictionary(Differences=[200, Name.eacute])
+        font = SimpleFont(font.data)
+        assert font.encode('A\u00e9') == b'A\xc8'
+        assert font.decode(b'A\xc8\xc9') == 'A\u00e9\ufffd'
+
+    def test_lookalike_with_base_encoding(self):
+        # WinAnsiEncoding cannot encode the increment sign at all
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(
+                BaseEncoding=Name.WinAnsiEncoding, Differences=[200, Name.Delta]
+            )
+        )
+        assert font.encode('\u2206') == b'\xc8'
+        with pytest.raises(UnicodeEncodeError):
+            font.encode('\u4e00')
+
+    def test_unused_winansi_codes_are_bullets(self):
+        assert _bare_font().decode(b'\x7f\x81\x95') == '\u2022' * 3
+
+    def test_encode_returns_bytes(self):
+        font = _bare_font(Encoding=pikepdf.Dictionary(Differences=[65, Name.B]))
+        assert type(font.encode('B')) is bytes
+
+    def test_standard_width_of_code_above_ascii(self):
+        font = _bare_font(BaseFont=Name.Helvetica)
+        del font.data.Encoding
+        assert font.unscaled_char_width("'") == 191
+        assert font.unscaled_char_width(0xAE) == 500
+
+
+@pytest.mark.parametrize(
+    'show',
+    [
+        lambda cs, s: cs.show_text(s),
+        lambda cs, s: cs.show_text_line(s),
+        lambda cs, s: cs.show_text_line_with_spacing(s, 0, 0),
+        lambda cs, s: cs.show_text_with_kerning(b'A', -10, s),
+    ],
+)
+def test_show_str_is_deprecated(show, recwarn):
+    show(ContentStreamBuilder(), b'text')
+    assert not recwarn.list
+    with pytest.warns(DeprecationWarning, match='character codes') as record:
+        show(ContentStreamBuilder(), 'text')
+    assert record[0].filename == __file__
+
+
 class TestFontMetricsConversionMode:
     """Font metrics are numbers to compute with, in either conversion mode."""
 

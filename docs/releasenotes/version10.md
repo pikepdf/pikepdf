@@ -58,6 +58,19 @@ the architecture notes on thread safety.
 - `Canvas.do.draw_image()` now captures the pixels of a Pillow image when it is
   drawn. Changing or closing the image before `Canvas.to_pdf()` no longer
   changes earlier drawings or prevents exporting the PDF.
+- Added {meth}`pikepdf.canvas.SimpleFont.decode`, the inverse of
+  {meth}`pikepdf.canvas.SimpleFont.encode`. Both now support StandardEncoding, which
+  is also the default for a nonsymbolic font that is not embedded and does not name
+  its encoding, such as Helvetica in many forms. `encode` raised
+  `NotImplementedError` for such a font.
+- Added the type {data}`pikepdf.canvas.FontBytes` for the character codes that
+  `encode` returns, which only have a meaning for the font they were encoded for.
+- Deprecated passing a `str` to {meth}`pikepdf.canvas.ContentStreamBuilder.show_text`
+  and its variants. The font interprets it as character codes, so it may show the
+  wrong text. This will be an error in pikepdf 11.
+- Fixed `SimpleFont.encode` for MacRomanEncoding, where the Euro sign was drawn as
+  the currency sign. It now raises `UnicodeEncodeError`, like other characters that
+  the encoding does not have.
 
 ## v10.21.0
 
