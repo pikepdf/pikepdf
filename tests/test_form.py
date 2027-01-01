@@ -708,6 +708,17 @@ def test_multiline_text_replaces_characters_missing_from_differences(
         assert _lines_drawn(field._field.obj.AP.N) == expected
 
 
+def test_multiline_text_draws_micro_sign_with_mu():
+    # Acrobat's Helv font has no /BaseEncoding and lists code 181 as /mu
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding, Differences=[180, Name.acute, Name.mu]
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = '5 \u00b5m'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'5 \xb5m']
+
+
 def test_multiline_text_replaces_characters_whose_code_is_reassigned():
     # Code 128 is the Euro sign in WinAnsiEncoding, but draws e-acute here
     with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:

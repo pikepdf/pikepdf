@@ -31,6 +31,12 @@ the architecture notes on thread safety.
 - {attr}`pikepdf.models.PdfMetadata.pdfa_status` is now `'4'` for a file that
   claims PDF/A-4. It was empty, as if the file made no claim, because PDF/A-4
   has no conformance level unless the file is PDF/A-4e or PDF/A-4f.
+- Fixed {meth}`pikepdf.canvas.SimpleFont.encode` for a font that has `/Differences`
+  but no `/BaseEncoding`, such as the Helvetica font that Acrobat adds to forms.
+  It could not find the micro sign, which these fonts name `/mu`, so a multiline
+  or combed text field showed `5 µm` as `5 ?m`. The same applied to the
+  no-break space (`/space`), the soft hyphen (`/hyphen`) and the increment sign
+  (`/Delta`).
 
 ## v10.21.0
 

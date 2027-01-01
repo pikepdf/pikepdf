@@ -232,6 +232,27 @@ class TestSimpleFont:
         )
         assert font.encode(char) == bytes([code])
 
+    @pytest.mark.parametrize(
+        'char, name',
+        [
+            ('\u00a0', Name.space),
+            ('\u00ad', Name.hyphen),
+            ('\u00b5', Name.mu),
+            ('\u2206', Name.Delta),
+        ],
+    )
+    def test_encode_diffmap_finds_lookalikes(self, char, name, caplog):
+        # No BaseEncoding, as in the Helv font that Acrobat adds to forms
+        font = _bare_font(Encoding=pikepdf.Dictionary(Differences=[181, name]))
+        assert font.encode(char) == b'\xb5'
+        assert 'No mapping' not in caplog.text
+
+    def test_encode_diffmap_prefers_character_to_lookalike(self):
+        font = _bare_font(
+            Encoding=pikepdf.Dictionary(Differences=[144, Name.quoteright])
+        )
+        assert font.encode("'\u2019") == b"'\x90"
+
     def test_encode_diffmap_skips_notdef(self):
         font = _bare_font(
             Encoding=pikepdf.Dictionary(

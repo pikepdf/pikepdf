@@ -403,6 +403,8 @@ class SimpleFont(DimensionedFont):
                 encoded = b''
             if encoded and _may_draw(self._diffmap_names.get(encoded[0]), char):
                 result.extend(encoded)
+            elif _LOOKALIKES.get(char) in self._diffmap_cache:
+                result.append(self._diffmap_cache[_LOOKALIKES[char]])
             else:
                 # Can't map character
                 log.warning(f"No mapping for {char!r} in current encoding; skipped")
