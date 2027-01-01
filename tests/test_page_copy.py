@@ -340,8 +340,25 @@ def test_save_warns_on_orphaned_widgets():
             warnings.simplefilter('ignore', PageCopyWarning)  # silence extend warning
             dest.pages.extend(src.pages)
     assert dest._count_orphaned_widgets() > 0
-    with pytest.warns(PageCopyWarning):
+    with pytest.warns(PageCopyWarning, match='If you copied pages'):
         dest.save(io.BytesIO())
+
+
+def test_save_warning_allows_for_widgets_orphaned_in_input():
+    pdf = Pdf.new()
+    page = pdf.add_blank_page()
+    widget = Dictionary(
+        Type=Name.Annot, Subtype=Name.Widget, FT=Name.Tx, Rect=[0, 0, 10, 10]
+    )
+    page.Annots = Array([pdf.make_indirect(widget)])
+    original = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', PageCopyWarning)
+        pdf.save(original)
+
+    with Pdf.open(original) as reopened:
+        with pytest.warns(PageCopyWarning, match='already have been in the input file'):
+            reopened.save(io.BytesIO())
 
 
 def test_save_no_warning_for_clean_merge():

@@ -472,7 +472,9 @@ class Extend_Pdf:
             warn(
                 f"This document has {orphans} form widget annotation(s) that are "
                 "not reachable from /AcroForm; they may not display in Adobe "
-                "Acrobat. Use Pdf.add_pages_from() to copy pages with forms.",
+                "Acrobat. They may already have been in the input file. If you "
+                "copied pages from another Pdf, use Pdf.add_pages_from() to keep "
+                "their form fields.",
                 PageCopyWarning,
                 stacklevel=2,
             )

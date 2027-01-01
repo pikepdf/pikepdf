@@ -18,6 +18,9 @@ the architecture notes on thread safety.
 
 ## v10.22.0 (unreleased)
 
+- The warning from {meth}`pikepdf.Pdf.save` about orphaned form widgets now says
+  that they may already have been in the input file. It read as if pages had been
+  copied, even when a file was only opened and saved. {issue}`834`
 - {meth}`pikepdf.Pdf.add_pages_from` no longer adds the fields of a multi-page
   form again for each page that has some of them. The copies had names such as
   `form1[0]+1`, fields under the original name could be missing from the page, and
