@@ -112,6 +112,10 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now keeps what the
+  appearance of a multiline or combed text field draws besides its text, such as
+  the border, the background and the lines between the cells of a comb. Filling
+  the field removed them.
 
 ## v10.21.0
 

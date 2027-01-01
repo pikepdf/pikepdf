@@ -1046,6 +1046,77 @@ def test_multiline_alignment(conversion_mode, quadding):
         ]
 
 
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+def test_multiline_text_keeps_the_rest_of_the_appearance(conversion_mode):
+    with _make_multiline_text_field_pdf(120, conversion_mode=conversion_mode) as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        appearance = field.obj.AP.N
+        appearance.write(
+            b'1 g 0 0 120 60 re f\n' + appearance.read_bytes() + b'0 0 m S\n'
+        )
+        appearance.Resources.ExtGState = Dictionary(GS0=Dictionary(ca=1))
+        appearance.BBox = Array([0, 0, 119.8, 60])  # LibreOffice rounds like this
+        for value in 'B', 'C':
+            field.value = value
+        appearance = field.obj.AP.N
+        content = appearance.read_bytes()
+        assert content.startswith(b'q\n1 g\n0 0 120 60 re\nf\nQ\n/Tx BMC')
+        assert content.endswith(b'EMC\n0 0 m\nS\n')
+        assert _lines_drawn(appearance) == [b'C']
+        assert Name.ExtGState in appearance.Resources
+        assert Name.Helv in appearance.Resources.Font
+
+
+def test_multiline_text_closes_off_what_is_left_open_before_it():
+    with _make_multiline_text_field_pdf(120, conversion_mode='implicit') as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        # A white fill colour stays set, between two groups that are closed
+        field.obj.AP.N.write(b'q Q 1 g 0 0 120 60 re f q Q /Tx BMC EMC')
+        field.value = 'B'
+        once = field.obj.AP.N.read_bytes()
+        assert once.startswith(b'q\nq\nQ\n1 g\n0 0 120 60 re\nf\nq\nQ\nQ\n/Tx BMC')
+        field.value = 'B'
+        assert field.obj.AP.N.read_bytes() == once  # Not closed off a second time
+
+
+def test_combed_text_keeps_the_dividers(va210966):
+    field = Form(va210966, ExtendedAppearanceStreamGenerator)[
+        'F[0].Page_1[0].DOB_Year[0]'
+    ]
+    old = pikepdf.unparse_content_stream(pikepdf.parse_content_stream(field.obj.AP.N))
+    assert old.count(b' l\n') == 3  # Between the four cells, with no /Tx marks
+    for value in '1979', '1980':
+        field.value = value
+    content = field.obj.AP.N.read_bytes()
+    assert content.startswith(b'q\n' + old + b'\nQ\n/Tx BMC')
+    assert content.count(b'/Tx BMC') == 1
+    assert b'(8)' in content
+    assert b'(7)' not in content
+
+
+@pytest.mark.parametrize(
+    'content, bbox',
+    [
+        # Text without /Tx marks may be the old value
+        (b'0 0 120 60 re S BT /Helv 10 Tf (A) Tj ET', [0, 0, 120, 60]),
+        # So may an image
+        (b'0 0 120 60 re S BI /W 1 /H 1 /BPC 8 /CS /G ID x EI', [0, 0, 120, 60]),
+        # The new text would be inside a text object that is still open
+        (b'0 0 120 60 re S BT /Tx BMC (A) Tj EMC ET', [0, 0, 120, 60]),
+        # Drawn for another box than the new text is laid out in
+        (b'0 0 240 120 re S', [0, 0, 240, 120]),
+    ],
+)
+def test_multiline_text_replaces_an_appearance_it_cannot_keep(content, bbox):
+    with _make_multiline_text_field_pdf(120, conversion_mode='implicit') as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.obj.AP.N.write(content)
+        field.obj.AP.N.BBox = bbox
+        field.value = 'B'
+        assert field.obj.AP.N.read_bytes().startswith(b'/Tx BMC')
+        assert _lines_drawn(field.obj.AP.N) == [b'B']
+
+
 def test_multiline_auto_size_shrinks_to_fit():
     with _make_text_field_pdf(
         None,
