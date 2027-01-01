@@ -296,6 +296,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
 path = [
+    "fuzzing/corpus/header_version_overflow.pdf",
     "fuzzing/corpus/png_predictor_columns.pdf",
     "fuzzing/corpus/run_length_chain.pdf",
     "fuzzing/corpus/startxref_overflow.pdf",

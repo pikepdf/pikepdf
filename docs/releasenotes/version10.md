@@ -85,6 +85,8 @@ the architecture notes on thread safety.
   `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
   are now as long as the dashes. A `Decimal` wrote an invalid operator.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
+- {meth}`pikepdf.Pdf.save` now raises {class}`pikepdf.PdfError` when the version in
+  the header of a damaged PDF is too large a number to use. It raised `ValueError`.
 
 ## v10.21.0
 

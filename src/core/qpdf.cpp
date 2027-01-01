@@ -572,6 +572,19 @@ static long long fix_page_tree_counts(
     return count;
 }
 
+// Call this when qpdf throws std::range_error while it saves q. qpdf accepts any
+// digits as the version in the header, and only parses them to compare the version
+// with another one while saving. If the version in the file is unusable, report a
+// damaged PDF. Otherwise return, since the number may have come from the caller.
+static void throw_if_version_out_of_range(QPDF &q)
+{
+    try {
+        q.getVersionAsPDFVersion();
+    } catch (const std::range_error &e) {
+        throw QPDFExc(qpdf_e_damaged_pdf, q.getFilename(), "PDF version", 0, e.what());
+    }
+}
+
 // The caller holds the lock of q, and the GIL, for the whole of the write. The
 // output stream and the progress callback are Python code that runs under both.
 static void save_pdf(QPDF &q,
@@ -704,7 +717,14 @@ static void save_pdf(QPDF &q,
         w.forcePDFVersion(version_ext.first, version_ext.second);
     }
     if (fix_metadata_version) {
-        update_xmp_pdfversion(q, w.getFinalVersion());
+        std::string final_version;
+        try {
+            final_version = w.getFinalVersion();
+        } catch (const std::range_error &) {
+            throw_if_version_out_of_range(q);
+            throw;
+        }
+        update_xmp_pdfversion(q, final_version);
     }
 
     if (progress) {
@@ -714,7 +734,12 @@ static void save_pdf(QPDF &q,
     }
 
     try {
-        w.write();
+        try {
+            w.write();
+        } catch (const std::range_error &) {
+            throw_if_version_out_of_range(q);
+            throw;
+        }
     } catch (...) {
         try {
             resync_stream();

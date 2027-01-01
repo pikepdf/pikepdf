@@ -38,6 +38,56 @@ class TestOpenIntegerOutOfRange:
             Pdf.open(outpdf, access_mode=getattr(pikepdf.AccessMode, access_mode))
 
 
+class TestSaveVersionOutOfRange:
+    """An unusable version in the header is an error in the PDF.
+
+    qpdf parses the version only when it has to compare it to another one.
+    """
+
+    @staticmethod
+    def make_pdf(version: bytes) -> BytesIO:
+        pdf = Pdf.new()
+        pdf.add_blank_page()
+        bio = BytesIO()
+        pdf.save(bio, force_version='1.3')
+        header = b'%PDF-1.3'
+        assert bio.getvalue().startswith(header)
+        # Offsets count from the header, so lengthening it relies on recovery
+        return BytesIO(bio.getvalue().replace(header, b'%PDF-' + version, 1))
+
+    @pytest.mark.parametrize(
+        'version', [b'0.66666666666666666666', b'1.9999999999', b'9' * 20 + b'.1']
+    )
+    @pytest.mark.parametrize('fix_metadata_version', [True, False])
+    @pytest.mark.parametrize(
+        'kwargs',
+        [
+            {'object_stream_mode': pikepdf.ObjectStreamMode.generate},
+            {'min_version': '1.7'},
+        ],
+    )
+    def test_header(self, version, fix_metadata_version, kwargs):
+        with Pdf.open(self.make_pdf(version)) as pdf:
+            with pytest.raises(PdfError, match='overflow/underflow|out of range'):
+                pdf.save(BytesIO(), fix_metadata_version=fix_metadata_version, **kwargs)
+
+    def test_header_not_compared(self):
+        with Pdf.open(self.make_pdf(b'1.9999999999')) as pdf:
+            pdf.save(BytesIO())
+
+    @pytest.mark.parametrize('argument', ['min_version', 'force_version'])
+    @pytest.mark.parametrize('fix_metadata_version', [True, False])
+    def test_argument(self, argument, fix_metadata_version):
+        """A bad version from the caller is not an error in the PDF."""
+        with Pdf.open(self.make_pdf(b'1.3')) as pdf:
+            with pytest.raises(ValueError, match='overflow/underflow'):
+                pdf.save(
+                    BytesIO(),
+                    fix_metadata_version=fix_metadata_version,
+                    **{argument: '1.66666666666666666666'},
+                )
+
+
 class TestWrongPageCount:
     """A /Count that disagrees with the pages tree is an error in the PDF.
 
