@@ -43,6 +43,11 @@ the architecture notes on thread safety.
   filled with {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` were not
   wrapped, so long text ran out of the field, and the characters of combed fields
   were not centered in their cells.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now respects the
+  alignment (quadding) of text fields and combo boxes. Centered and right-aligned
+  text was drawn at the left edge. It also fits auto-sized text, whose font size is
+  zero in the `/DA`, into the field instead of always drawing it at 11 pt.
+  {issue}`685`
 
 ## v10.21.0
 

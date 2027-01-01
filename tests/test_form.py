@@ -850,6 +850,169 @@ def test_combed_text_inherits_max_length(
             assert f'({expected_text}) Tj'.encode() in stream
 
 
+def _text_positions(appearance):
+    """Return the start of each line drawn, with its font size and its text."""
+    x = y = leading = size = 0
+    lines = []
+    for operands, operator in pikepdf.parse_content_stream(appearance):
+        operands = [pikepdf.unbox(operand) for operand in operands]
+        match str(operator):
+            case 'Tf':
+                size = operands[1]
+            case 'TL':
+                leading = operands[0]
+            case 'Tm':
+                x, y = operands[4:]
+            case 'Td':
+                x, y = x + operands[0], y + operands[1]
+            case 'T*':
+                y -= leading
+            case 'Tj' | 'TJ':
+                shown = operands[0][0] if str(operator) == 'TJ' else operands[0]
+                lines.append((float(x), float(y), float(size), bytes(shown)))
+    return lines
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize('quadding, x', [(0, 1), (1, 51.996), (2, 102.992), (7, 1)])
+def test_single_line_alignment(conversion_mode, quadding, x):
+    with _make_text_field_pdf(
+        None, combed=False, conversion_mode=conversion_mode
+    ) as pdf:
+        # Quadding is inherited from the form
+        pdf.Root.AcroForm.Q = quadding
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'AB'
+        # The field is 120pt wide, with a margin of 1pt, and the text is 16.008pt
+        assert _text_positions(field.obj.AP.N) == [(x, 5.2, 12, b'AB')]
+
+
+def test_single_line_alignment_keeps_the_start_of_long_text():
+    with _make_text_field_pdf(None, combed=False, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.Q = 2
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'A' * 20
+        assert _text_positions(field.obj.AP.N) == [(1, 5.2, 12, b'A' * 20)]
+
+
+def test_single_line_alignment_keeps_the_rest_of_the_appearance():
+    with _make_text_field_pdf(None, combed=False, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.Q = 2
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        appearance = field.obj.AP.N
+        appearance.write(b'0 0 120 20 re S\n' + appearance.read_bytes() + b'0 0 m\n')
+        appearance.Matrix = [0, 1, -1, 0, 0, 0]
+        for value in 'A', 'AB':
+            field.value = value
+        content = field.obj.AP.N.read_bytes()
+        assert content.startswith(b'0 0 120 20 re\nS\n/Tx BMC')
+        assert content.endswith(b'EMC\n0 0 m')
+        assert content.count(b'Tj') == 1
+        assert list(field.obj.AP.N.Matrix) == [0, 1, -1, 0, 0, 0]
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize(
+    'text, size, y',
+    [
+        ('AB', 16.66, 3.336),  # As high as the field, which is 20pt
+        ('A' * 20, 8.84, 6.464),  # As wide as the field: 118 / (20 * 0.667)
+        ('A' * 99, 4, 8.4),  # Not smaller than this
+    ],
+)
+def test_single_line_auto_size(conversion_mode, text, size, y):
+    with _make_text_field_pdf(
+        None, combed=False, conversion_mode=conversion_mode, da='/Helv 0 Tf 0 g'
+    ) as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = text
+        assert _text_positions(field.obj.AP.N) == [(1, y, size, text.encode())]
+
+
+@pytest.mark.parametrize('da', ['/Helv 0 Tf 0 g', '/Nope 0 Tf 0 g', '0 g'])
+def test_single_line_without_known_widths(da):
+    # QPDF fills these fields, and without the widths its layout stays as it is
+    results = []
+    for generator in (
+        DefaultAppearanceStreamGenerator,
+        ExtendedAppearanceStreamGenerator,
+    ):
+        with _make_text_field_pdf(
+            None, combed=False, conversion_mode='implicit', da=da
+        ) as pdf:
+            pdf.Root.AcroForm.Q = 1
+            field = Form(pdf, generator)['parent.code']
+            field.value = 'xyz'
+            results.append(field.obj.AP.N.read_bytes())
+    assert results[0] == results[1]
+
+
+def test_combo_box_alignment():
+    with _make_text_field_pdf(None, combed=False, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.Q = 2
+        parent = pdf.Root.AcroForm.Fields[0]
+        parent.FT = Name.Ch
+        parent.Ff = int(FormFieldFlag.ch_combo)
+        parent.Kids[0].Opt = Array([String('AB'), String('CD')])
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'AB'
+        assert _text_positions(field.obj.AP.N) == [(102.992, 5.2, 12, b'AB')]
+
+
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize('quadding', [1, 2])
+def test_multiline_alignment(conversion_mode, quadding):
+    with _make_multiline_text_field_pdf(20, conversion_mode=conversion_mode) as pdf:
+        pdf.Root.AcroForm.Q = quadding
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'AA AA\n\nA'
+        two, one = (round((20 - width) * quadding / 2, 3) for width in (13.34, 6.67))
+        assert _text_positions(field.obj.AP.N) == [
+            (two, 52.82, 10, b'AA'),
+            (two, 42.82, 10, b'AA'),
+            (one, 22.82, 10, b'A'),
+        ]
+
+
+def test_multiline_auto_size_shrinks_to_fit():
+    with _make_text_field_pdf(
+        None,
+        combed=False,
+        conversion_mode='implicit',
+        multiline=True,
+        da='/Helv 0 Tf 0 g',
+    ) as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'AB\nAB\nAB'
+        lines = _text_positions(field.obj.AP.N)
+        assert [size for _, _, size, _ in lines] == [6.5] * 3
+        # The descenders of the last line are inside the field
+        assert lines[-1][1] - 0.207 * 6.5 >= 0
+
+
+@pytest.mark.parametrize('quadding, empty', [(0, 0), (1, 2), (2, 5)])
+def test_combed_alignment(quadding, empty):
+    with _make_text_field_pdf(8, combed=True, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.Q = quadding
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'ABC'
+        [inst] = pikepdf.parse_content_stream(field.obj.AP.N, 'TJ')
+        # The cells are 15pt, or 1250 units at 12pt, and an A is 667 units wide
+        assert inst.operands[0][0] == Decimal('-291.5') - empty * 1250
+
+
+@pytest.mark.parametrize('max_length, size', [(4, 16.66), (12, 14.99)])
+def test_combed_auto_size(max_length, size):
+    # Limited by the height of the field, or by the width of its cells
+    with _make_text_field_pdf(
+        max_length, combed=True, conversion_mode='implicit', da='/Helv 0 Tf 0 g'
+    ) as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['parent.code']
+        field.value = 'AB'
+        sizes = pikepdf.parse_content_stream(field.obj.AP.N, 'Tf')
+        assert float(sizes[-1].operands[1]) == size
+
+
 @pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
 @pytest.mark.parametrize('zero', ['0', '0.0', '.0', '0.00', '0 ', '00'])
 def test_multiline_auto_size_reads_zero_as_a_number_not_a_spelling(
