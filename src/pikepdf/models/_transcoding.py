@@ -35,6 +35,37 @@ def _next_multiple(n: int, k: int) -> int:
     return div * k
 
 
+def check_image_data_length(
+    data_length: int, size: tuple[int, int], components: int, bits: int
+) -> None:
+    """Check that there is enough data for the declared size of an image.
+
+    Call this *before* allocating anything based on *size*. /Width and /Height
+    are attacker-controlled, and a crafted PDF can declare an enormous image
+    backed by a handful of stream bytes, exhausting memory (a DoS). The pixel
+    limit in PdfImage.MAX_IMAGE_PIXELS caps plausible images; this catches the
+    implausible ones, and applies even when that limit is disabled.
+
+    More data than the image needs is accepted.
+
+    Raises:
+        InvalidPdfImageError: if *size* is not positive.
+        ImageDecompressionError: if *data_length* is less than a *size* image
+            with *components* samples of *bits* bits per pixel requires.
+    """
+    width, height = size
+    if width <= 0 or height <= 0:
+        raise InvalidPdfImageError(f"Image has invalid dimensions {width}x{height}")
+    # Each row of image data begins on a byte boundary (ISO 32000-2 §8.9.3).
+    row_bytes = (width * components * bits + 7) // 8
+    expected = row_bytes * height
+    if data_length < expected:
+        raise ImageDecompressionError(
+            f"Image data is {data_length} bytes, but a {width}x{height} image "
+            f"with {components} x {bits} bits per pixel requires {expected} bytes"
+        )
+
+
 def unpack_subbyte_pixels(
     packed: BytesLike, size: tuple[int, int], bits: int, scale: int = 0
 ) -> tuple[BytesLike, int]:
@@ -54,30 +85,13 @@ def unpack_subbyte_pixels(
         ImageDecompressionError: if *packed* is shorter than a *size* image at
             *bits* per component requires.
     """
+    check_image_data_length(len(packed), size, 1, bits)
     width, height = size
-    if width <= 0 or height <= 0:
-        raise InvalidPdfImageError(f"Image has invalid dimensions {width}x{height}")
     bits_per_byte = 8 // bits
     stride = _next_multiple(width, bits_per_byte)
 
-    # Each row of image data begins on a byte boundary (ISO 32000-2 §8.9.3),
-    # so a row occupies ceil(width * bits / 8) packed bytes. Requiring that many
-    # bytes per row *before* allocating bounds the allocation by the data
-    # actually present: width and height are attacker-controlled /Width and
-    # /Height, and a crafted PDF can declare an enormous image backed by a
-    # handful of stream bytes, exhausting memory (a DoS). The pixel limit in
-    # PdfImage.MAX_IMAGE_PIXELS caps plausible images; this catches the
-    # implausible ones, and applies even when that limit is disabled.
-    packed_row_bytes = (width * bits + 7) // 8
-    expected = packed_row_bytes * height
-    if len(packed) < expected:
-        raise ImageDecompressionError(
-            f"Image data is {len(packed)} bytes, but a {width}x{height} image "
-            f"at {bits} bits per component requires {expected} bytes"
-        )
-
     # Unpacking produces one byte per pixel, with each row padded out to
-    # *stride* bytes, so bits_per_byte * packed_row_bytes == stride.
+    # *stride* bytes. A packed row is stride // bits_per_byte bytes.
     buffer = bytearray(stride * height)
     max_read = len(buffer) // bits_per_byte
     if scale == 0:
@@ -149,7 +163,7 @@ def image_from_int16_buffer(buffer: BytesLike, size: tuple[int, int]) -> Image.I
         im = Image.frombuffer('I;16', size, buffer, 'raw', 'I;16B', 0, 1)
         return im.convert('I').convert('I;16')
     except ValueError as e:
-        raise ImageDecompressionError() from e
+        raise ImageDecompressionError(str(e)) from e
 
 
 def downconvert_int16_to_8bit(buffer: BytesLike) -> bytes:
