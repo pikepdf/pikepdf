@@ -19,7 +19,7 @@ import PIL
 import pytest
 from hypothesis import assume, given, note, settings
 from hypothesis import strategies as st
-from PIL import Image, ImageChops, ImageCms
+from PIL import Image, ImageChops, ImageCms, ImageOps
 from PIL import features as PIL_features
 
 import pikepdf
@@ -34,6 +34,7 @@ from pikepdf import (
     PdfInlineImage,
     Stream,
     StreamDecodeLevel,
+    String,
     parse_content_stream,
 )
 from pikepdf.models._transcoding import (
@@ -3201,6 +3202,159 @@ def test_colorkey_mask_8bit():
     assert im.getpixel((0, 0))[3] == 0  # red masked
     assert im.getpixel((1, 0))[3] == 255  # green kept
     assert im.getpixel((1, 1))[3] == 255  # white kept
+
+
+def _colorkey_image(data, colorspace, bits, size, mask, **entries):
+    pdf = pikepdf.new()
+    imobj = Stream(
+        pdf,
+        data,
+        BitsPerComponent=bits,
+        ColorSpace=colorspace,
+        Width=size[0],
+        Height=size[1],
+        Type=Name.XObject,
+        Subtype=Name.Image,
+        Mask=Array(mask),
+        **entries,
+    )
+    pim = PdfImage(imobj)
+    pim._set_pdf_source(pdf)
+    return pim
+
+
+@pytest.mark.parametrize(
+    'bits, data',
+    [
+        # 3x2 pixels, each row is padded to a whole byte: 0 1 0 / 1 1 0
+        (1, b'\x5f\xdf'),
+        (2, b'\x13\x53'),
+        (4, b'\x01\x0f\x11\x0f'),
+        (8, b'\x00\x01\x00\x01\x01\x00'),
+    ],
+)
+@pytest.mark.parametrize('base', [Name.DeviceGray, Name.DeviceRGB, Name.DeviceCMYK])
+@pytest.mark.filterwarnings('ignore:A CMYK image carries a mask')
+def test_colorkey_mask_indexed(bits, data, base):
+    ncolors = {Name.DeviceGray: 1, Name.DeviceRGB: 3, Name.DeviceCMYK: 4}[base]
+    palette = b'\x00' * ncolors + b'\x80' * ncolors
+    colorspace = Array([Name.Indexed, base, 1, String(palette)])
+    pim = _colorkey_image(data, colorspace, bits, (3, 2), [1, 1])
+    opaque = pim.as_pil_image(apply_mask=False)
+    assert 'transparency' not in opaque.info
+    im = pim.as_pil_image()
+    if base == Name.DeviceCMYK:
+        assert im.mode == 'RGBA'  # Pillow has no CMYK palettes
+    else:
+        # The image keeps its palette and its pixels
+        assert im.mode == opaque.mode == 'P'
+        assert im.tobytes() == opaque.tobytes()
+        assert im.getpalette() == opaque.getpalette()
+    out = BytesIO()
+    assert pim.extract_to(stream=out) == '.png'
+    for result in im, Image.open(out):
+        assert result.has_transparency_data
+        rgba = result.convert('RGBA')
+        assert list(rgba.getchannel('A').tobytes()) == [255, 0, 255, 0, 0, 255]
+        assert rgba.convert('RGB').tobytes() == opaque.convert('RGB').tobytes()
+
+
+@pytest.mark.parametrize(
+    'mask, alpha',
+    [
+        ([1, 2], [255, 0, 0, 255]),
+        ([0, 255], [0, 0, 0, 0]),
+        ([3, 3], [255, 255, 255, 0]),
+        ([2, 1], [255, 255, 255, 255]),
+    ],
+)
+@pytest.mark.parametrize('bits, data', [(2, b'\x1b'), (8, b'\x00\x01\x02\x03')])
+def test_colorkey_mask_indexed_range(bits, data, mask, alpha):
+    colorspace = Array([Name.Indexed, Name.DeviceRGB, 3, String(bytes(range(12)))])
+    pim = _colorkey_image(data, colorspace, bits, (4, 1), mask)
+    out = BytesIO()
+    pim.extract_to(stream=out)
+    for im in pim.as_pil_image(), Image.open(out):
+        assert im.mode == 'P'
+        assert list(im.convert('RGBA').getchannel('A').tobytes()) == alpha
+
+
+@pytest.mark.parametrize('index', [0, 1])
+def test_colorkey_mask_ccitt_palette(sandwich, index):
+    xobj, _pdf = sandwich
+    palette = b'\xff\x00\x00\x00\x00\xff'
+    xobj.ColorSpace = Array([Name.Indexed, Name.DeviceRGB, 1, String(palette)])
+    xobj.Mask = Array([index, index])
+    im = PdfImage(xobj).as_pil_image()
+    assert im.mode == 'P'
+    colors = {color for _, color in im.convert('RGBA').getcolors()}
+    assert colors == {
+        (255, 0, 0, 0 if index == 0 else 255),
+        (0, 0, 255, 0 if index == 1 else 255),
+    }
+
+
+@pytest.mark.parametrize(
+    'bits, data, mask',
+    [
+        (1, b'\x5f\xdf', [1, 1]),
+        (2, b'\x13\x53', [1, 2]),
+        (4, b'\x07\x0f\x77\x0f', [5, 7]),
+    ],
+)
+@pytest.mark.parametrize('decode', [[0, 1], [1, 0]])
+@pytest.mark.filterwarnings('ignore:A 1 image carries a mask')
+def test_colorkey_mask_low_bit_gray(bits, data, mask, decode):
+    # The mask is of the stored samples, whatever the /Decode array
+    pim = _colorkey_image(data, Name.DeviceGray, bits, (3, 2), mask, Decode=decode)
+    im = pim.as_pil_image()
+    assert list(im.getchannel('A').tobytes()) == [255, 0, 255, 0, 0, 255]
+
+
+@pytest.mark.parametrize('mode', ['L', 'RGB'])
+def test_colorkey_mask_jpeg(mode):
+    white = Image.new(mode, (16, 16), 'white')
+    white.paste('black', (0, 0, 8, 16))
+    bio = BytesIO()
+    white.save(bio, 'jpeg')
+    pim = _colorkey_image(
+        bio.getvalue(),
+        Name.DeviceGray if mode == 'L' else Name.DeviceRGB,
+        8,
+        (16, 16),
+        [250, 255] * len(mode),
+        Filter=Name.DCTDecode,
+    )
+    im = pim.as_pil_image()
+    assert im.getchannel('A').getcolors() == [(128, 0), (128, 255)]
+    assert im.getpixel((0, 0))[-1] == 255
+    out = BytesIO()
+    assert pim.extract_to(stream=out) == '.png'
+
+
+@pytest.mark.filterwarnings('ignore:A 1 image carries a mask')
+def test_colorkey_mask_ccitt(sandwich):
+    xobj, _pdf = sandwich
+    opaque = PdfImage(xobj).as_pil_image()
+    xobj.Mask = Array([1, 1])
+    im = PdfImage(xobj).as_pil_image()
+    # White, which is most of the page, is transparent
+    assert (
+        im.getchannel('A').tobytes() == ImageOps.invert(opaque.convert('L')).tobytes()
+    )
+
+
+@pytest.mark.parametrize('mask', [[1], [1, 1, 2, 2], [Name.A, Name.B]])
+def test_colorkey_mask_malformed(mask):
+    pim = _colorkey_image(b'\x01', Name.DeviceGray, 8, (1, 1), mask)
+    assert pim.as_pil_image().mode == 'L'
+
+
+@pytest.mark.filterwarnings('ignore:A I;16 image carries a mask')
+def test_colorkey_mask_16bit_unsupported():
+    pim = _colorkey_image(b'\x00\x01', Name.DeviceGray, 16, (1, 1), [1, 1])
+    with pytest.warns(UserWarning, match='Colour-key /Mask is not supported'):
+        assert pim.as_pil_image().mode == 'I;16'
 
 
 def test_both_smask_and_mask_smask_wins():

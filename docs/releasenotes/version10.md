@@ -71,6 +71,15 @@ the architecture notes on thread safety.
 - Fixed `SimpleFont.encode` for MacRomanEncoding, where the Euro sign was drawn as
   the currency sign. It now raises `UnicodeEncodeError`, like other characters that
   the encoding does not have.
+- {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
+  now apply a colour-key `/Mask` to indexed images, to grayscale images with 1, 2
+  or 4 bits per component, and to CCITT and JBIG2 images. This is how many programs
+  store a GIF or PNG that has a transparent palette colour; it came out opaque.
+  A palette image is still returned in mode `P`, with Pillow's
+  `info['transparency']` set; the other images now have an alpha channel, and an
+  image with a CMYK palette is saved as `.png` instead of `.tiff`. Pass
+  `apply_mask=False` to get the opaque image as before. A
+  JPEG with such a mask raised `PdfError`, and is now extracted with it.
 
 ## v10.21.0
 

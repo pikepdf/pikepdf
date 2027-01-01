@@ -118,9 +118,16 @@ def _mask_grayscale(im: Image.Image) -> Image.Image:
 def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
     """Composite an attached /SMask or /Mask into an alpha channel.
 
-    Returns *im* unchanged when no mask is present. Modes that cannot carry
-    an alpha channel (CMYK, LAB, I;16) are converted to RGBA with a warning.
+    Returns *im* unchanged when no mask is present. A colour-key mask of a palette
+    image makes entries of the palette transparent instead, which keeps the image's
+    mode and pixels. Modes that cannot carry an alpha channel (CMYK, LAB, I;16) are
+    converted to RGBA with a warning.
     """
+    if im.mode == 'P' and pim.indexed and not isinstance(pim.obj.get('/SMask'), Stream):
+        mask = pim.obj.get('/Mask')
+        if isinstance(mask, Array):
+            return _apply_colorkey_to_palette(pim, mask, im)
+
     alpha = build_alpha_band(pim, im.size)
     if alpha is None:
         return im
@@ -146,6 +153,37 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
         im.putalpha(alpha)
     im.info.update(info)
     return im
+
+
+def _apply_colorkey_to_palette(
+    pim: PdfImage, mask: Array, im: Image.Image
+) -> Image.Image:
+    """Mark the palette entries in a colour-key /Mask range as transparent.
+
+    Uses ``info['transparency']`` like Pillow does for a PNG or GIF: the index of the
+    entry if there is only one, or else the alpha of each entry as bytes.
+    """
+    ranges = _colorkey_ranges(mask)
+    if ranges is None or len(ranges) != 2:
+        return im
+    low, high = max(ranges[0], 0), min(ranges[1], (1 << pim.bits_per_component) - 1)
+    masked = list(range(low, high + 1))
+    if pim.bits_per_component == 1:
+        # Pillow gives the pixels of these images the values 0 and 255
+        masked = [255 * n for n in masked]
+    if len(masked) == 1:
+        im.info['transparency'] = masked[0]
+    elif masked:
+        im.info['transparency'] = bytes(0 if n in masked else 255 for n in range(256))
+    return im
+
+
+def _colorkey_ranges(mask: Array) -> list[int] | None:
+    """Return the numbers of a colour-key /Mask, or None if it is malformed."""
+    try:
+        return [int(v) for v in mask]
+    except (TypeError, ValueError):
+        return None
 
 
 def build_alpha_band(pim: PdfImage, base_size: tuple[int, int]) -> Image.Image | None:
@@ -194,29 +232,66 @@ def build_alpha_band(pim: PdfImage, base_size: tuple[int, int]) -> Image.Image |
     return None
 
 
+# The filters that qpdf cannot decode, so read_bytes() does not return samples
+_IMAGE_CODECS = {'/DCTDecode', '/JPXDecode', '/CCITTFaxDecode', '/JBIG2Decode'}
+
+
 def colorkey_alpha(
     pim: PdfImage, mask: Array, base_size: tuple[int, int]
 ) -> Image.Image | None:
-    """Build an alpha band from a colour-key /Mask range array (8-bit only)."""
-    if (
-        pim.bits_per_component != 8
-        or pim.indexed
-        or pim.mode
-        not in (
-            'L',
-            'RGB',
-            'CMYK',
-        )
-    ):
-        warnings.warn(
-            "Colour-key /Mask is only supported for 8-bit L/RGB/CMYK images; "
-            "it was not applied.",
-            UserWarning,
-            stacklevel=4,
-        )
+    """Build an alpha band from a colour-key /Mask range array.
+
+    The ranges are of samples as they are stored, before /Decode is applied. In an
+    indexed image they are palette indices.
+    """
+    ranges = _colorkey_ranges(mask)
+    if ranges is None:
         return None
-    nbands = {'L': 1, 'RGB': 3, 'CMYK': 4}[pim.mode]
-    ranges = [int(v) for v in mask]
-    if len(ranges) != 2 * nbands:
-        return None
-    return _transcoding.colorkey_alpha(pim.read_bytes(), base_size, nbands, ranges)
+    if pim.indexed or pim.mode in ('1', 'L'):
+        if len(ranges) != 2:
+            return None
+        samples = _single_component_samples(pim)
+        if samples is not None:
+            low, high = ranges
+            return samples.point([0 if low <= n <= high else 255 for n in range(256)])
+    elif pim.bits_per_component == 8 and pim.mode in ('RGB', 'CMYK'):
+        nbands = {'RGB': 3, 'CMYK': 4}[pim.mode]
+        if len(ranges) != 2 * nbands:
+            return None
+        if _IMAGE_CODECS.isdisjoint(pim.filters):
+            data = pim.read_bytes()
+        else:
+            im = pim.as_pil_image(apply_decode_array=False, apply_mask=False)
+            data = im.tobytes() if im.mode == pim.mode else b''
+        if data:
+            return _transcoding.colorkey_alpha(data, base_size, nbands, ranges)
+    warnings.warn(
+        f"Colour-key /Mask is not supported for this {pim.bits_per_component}-bit "
+        f"{pim.mode} image; it was not applied.",
+        UserWarning,
+        stacklevel=4,
+    )
+    return None
+
+
+def _single_component_samples(pim: PdfImage) -> Image.Image | None:
+    """Return the stored samples of a gray or indexed image as an ``L`` image."""
+    from PIL import Image
+
+    bits = pim.bits_per_component
+    if not _IMAGE_CODECS.isdisjoint(pim.filters):
+        im = pim.as_pil_image(apply_decode_array=False, apply_mask=False)
+        if im.mode == '1':
+            return im.convert('L').point(lambda p: p // 255)
+        return im if im.mode == 'L' and bits == 8 else None
+    if bits == 1:
+        im = Image.frombytes('1', pim.size, pim.read_bytes())
+        return im.convert('L').point(lambda p: p // 255)
+    if bits in (2, 4):
+        unpacked, stride = _transcoding.unpack_subbyte_pixels(
+            pim.read_bytes(), pim.size, bits, scale=1
+        )
+        return _transcoding.image_from_byte_buffer(unpacked, pim.size, stride)
+    if bits == 8:
+        return _transcoding.image_from_byte_buffer(pim.read_bytes(), pim.size, 0)
+    return None
