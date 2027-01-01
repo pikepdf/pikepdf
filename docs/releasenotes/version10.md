@@ -55,6 +55,9 @@ the architecture notes on thread safety.
   in the palette, as PDF viewers do.
 - XML comments inside XMP sequences and bags no longer appear as metadata
   values. Editing a title could copy a comment between authors into `/Author`.
+- `Canvas.do.draw_image()` now captures the pixels of a Pillow image when it is
+  drawn. Changing or closing the image before `Canvas.to_pdf()` no longer
+  changes earlier drawings or prevents exporting the PDF.
 
 ## v10.21.0
 

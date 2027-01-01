@@ -707,6 +707,23 @@ class TestCanvas:
         pdf = canvas.to_pdf()
         pdf.check_pdf_syntax()
 
+    def test_draw_image_captures_pixels_before_export(self):
+        canvas = Canvas(page_size=(20, 10))
+        image = Image.new('L', (2, 2), 10)
+        canvas.do.draw_image(image, 0, 0, 10, 10)
+        image.paste(20, (0, 0, 2, 2))
+        canvas.do.draw_image(image, 10, 0, 10, 10)
+        image.close()
+
+        with canvas.to_pdf() as pdf:
+            page = pdf.pages[0]
+            images = [
+                page.Resources.XObject[args[0]].read_bytes()
+                for args, op in pikepdf.parse_content_stream(page)
+                if str(op) == 'Do'
+            ]
+            assert images == [bytes([10]) * 4, bytes([20]) * 4]
+
     def test_failed_image_restores_graphics_state(self, tmp_path):
         canvas = Canvas(page_size=(100, 100))
         with pytest.raises(FileNotFoundError):
