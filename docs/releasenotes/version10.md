@@ -53,6 +53,8 @@ the architecture notes on thread safety.
   {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
   ignored the array and issued a warning. They now use it to look up the colours
   in the palette, as PDF viewers do.
+- XML comments inside XMP sequences and bags no longer appear as metadata
+  values. Editing a title could copy a comment between authors into `/Author`.
 
 ## v10.21.0
 
