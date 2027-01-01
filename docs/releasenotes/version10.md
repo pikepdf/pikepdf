@@ -37,6 +37,12 @@ the architecture notes on thread safety.
   or combed text field showed `5 µm` as `5 ?m`. The same applied to the
   no-break space (`/space`), the soft hyphen (`/hyphen`) and the increment sign
   (`/Delta`).
+- {class}`pikepdf.canvas.SimpleFont` now knows the widths of the standard 14 fonts
+  for text (Helvetica, Times and Courier) when a file leaves out their `/Widths`,
+  as most forms do. Every character counted as zero wide. Multiline text fields
+  filled with {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` were not
+  wrapped, so long text ran out of the field, and the characters of combed fields
+  were not centered in their cells.
 
 ## v10.21.0
 
