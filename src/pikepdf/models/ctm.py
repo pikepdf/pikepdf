@@ -128,6 +128,9 @@ def get_objects_with_ctm(
                 matrix_stack.invalidate_current_transformation_matrix()
 
         elif op_name == _OP_DO:
+            if not operands:
+                logger.debug("skipping `Do` operator with no operands")
+                continue
             name = str(operands[0])  # Name of the image (or other object)
             if matrix_stack.ctm is not None:
                 objects_with_ctm.append(

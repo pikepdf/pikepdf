@@ -100,3 +100,16 @@ def test_invalid_ctm():
     stack = MatrixStack()
     stack.invalidate_current_transformation_matrix()
     assert stack.ctm is None
+
+
+def test_do_without_operands_is_skipped():
+    # A malformed content stream may contain a `Do` with no name operand.
+    # It draws nothing, so it is skipped like an object with an invalid CTM
+    # instead of raising IndexError and losing the objects after it.
+    pdf = Pdf.new()
+    pdf.add_blank_page()
+    page = pdf.pages[0]
+    page.Contents = pdf.make_stream(b'Do 1 0 0 1 10 20 cm /Im1 Do')
+    ((name, ctm),) = get_objects_with_ctm(page)
+    assert name == '/Im1'
+    assert ctm == Matrix(1, 0, 0, 1, 10, 20)
