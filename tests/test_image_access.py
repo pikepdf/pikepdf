@@ -3139,10 +3139,50 @@ def test_16bit_smask_preserves_partial_opacity():
 def test_16bit_gray_with_smask_preserves_gray_levels():
     pim = _image_with_smask(Name.DeviceGray, b'\x40\x00\xc0\x00', 2, 1, b'\xff\x80')
     pim.obj.BitsPerComponent = 16
-    with pytest.warns(UserWarning, match='converting to RGBA'):
+    with pytest.warns(UserWarning, match='reduced to 8-bit'):
         im = pim.as_pil_image()
-    assert im.getpixel((0, 0)) == (64, 64, 64, 255)
-    assert im.getpixel((1, 0)) == (192, 192, 192, 128)
+    assert im.mode == 'LA'
+    assert im.getpixel((0, 0)) == (64, 255)
+    assert im.getpixel((1, 0)) == (192, 128)
+
+
+def test_16bit_gray_with_explicit_mask_produces_la():
+    pim = _image_with_smask(Name.DeviceGray, b'\x40\x00\xc0\x00', 2, 1, b'\xff\x80')
+    pim.obj.BitsPerComponent = 16
+    mask = pim.obj.SMask
+    del pim.obj.SMask
+    del mask.ColorSpace
+    mask.ImageMask = True
+    mask.BitsPerComponent = 1
+    mask.write(b'\x40')  # paint the first pixel, mask out the second
+    pim.obj.Mask = mask
+    with pytest.warns(UserWarning, match='reduced to 8-bit'):
+        im = pim.as_pil_image()
+    assert im.mode == 'LA'
+    assert im.getpixel((0, 0)) == (64, 255)
+    assert im.getpixel((1, 0)) == (192, 0)
+
+
+@pytest.mark.parametrize('space', ['ICCBased', 'CalGray'])
+def test_16bit_gray_with_smask_keeps_valid_icc_profile(resources, space):
+    """A gray ICC profile must not be attached to an RGB image."""
+    pim = _image_with_smask(Name.DeviceGray, b'\x40\x00\xc0\x00', 2, 1, b'\xff\x80')
+    pim.obj.BitsPerComponent = 16
+    if space == 'ICCBased':
+        icc = pim._pdf_source.make_stream((resources / 'Gray.icc').read_bytes(), N=1)
+        pim.obj.ColorSpace = Array([Name.ICCBased, icc])
+    else:
+        params = Dictionary(WhitePoint=[0.9505, 1.0, 1.089], Gamma=2.2)
+        pim.obj.ColorSpace = Array([Name.CalGray, params])
+    bio = BytesIO()
+    with pytest.warns(UserWarning, match='reduced to 8-bit'):
+        assert pim.extract_to(stream=bio) == '.png'
+    bio.seek(0)
+    im = Image.open(bio)
+    assert im.mode == 'LA'
+    assert im.getpixel((1, 0)) == (192, 128)
+    profile = ImageCms.ImageCmsProfile(BytesIO(im.info['icc_profile']))
+    assert profile.profile.xcolor_space == 'GRAY'
 
 
 def test_smask_gray_produces_la():

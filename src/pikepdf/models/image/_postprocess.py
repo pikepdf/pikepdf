@@ -120,8 +120,9 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
 
     Returns *im* unchanged when no mask is present. A colour-key mask of a palette
     image makes entries of the palette transparent instead, which keeps the image's
-    mode and pixels. Modes that cannot carry an alpha channel (CMYK, LAB, I;16) are
-    converted to RGBA with a warning.
+    mode and pixels. Pillow has no 16-bit grayscale mode with an alpha channel, so
+    I;16 is reduced to LA with a warning. Other modes that cannot carry an alpha
+    channel (1, CMYK, LAB) are converted to RGBA with a warning.
     """
     if im.mode == 'P' and pim.indexed and not isinstance(pim.obj.get('/SMask'), Stream):
         mask = pim.obj.get('/Mask')
@@ -135,6 +136,16 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
     info = dict(im.info)
     if im.mode == 'L':
         im.putalpha(alpha)
+    elif im.mode == 'I;16':
+        # Stay grayscale: a gray ICC profile is not valid for an RGB image.
+        warnings.warn(
+            "16-bit grayscale image with a mask reduced to 8-bit: Pillow has no "
+            "16-bit grayscale mode with an alpha channel.",
+            UserWarning,
+            stacklevel=3,
+        )
+        im = _mask_grayscale(im)
+        im.putalpha(alpha)
     elif im.mode == 'RGB':
         im.putalpha(alpha)
     elif im.mode == 'P':
@@ -147,8 +158,6 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
             UserWarning,
             stacklevel=3,
         )
-        if im.mode == 'I;16':
-            im = _mask_grayscale(im)
         im = im.convert('RGB')
         im.putalpha(alpha)
     im.info.update(info)

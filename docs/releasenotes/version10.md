@@ -97,6 +97,10 @@ the architecture notes on thread safety.
 - Fixed extracting 16-bit grayscale images that have an ICC profile, which raised
   {exc}`~pikepdf.exceptions.UnsupportedImageTypeError`.
   {attr}`pikepdf.PdfImage.mode` of these images is now `I;16` instead of `L`.
+- 16-bit grayscale images with a soft mask or an explicit mask are now extracted in
+  mode `LA` instead of `RGBA`, like 8-bit ones. Those with a `/CalGray`
+  colour space were saved as an RGB PNG with a gray ICC profile, which is not
+  valid. The samples are still reduced to 8 bits, with a warning.
 - {meth}`pikepdf.Pdf.add_pages_from` now raises `IndexError` for a negative page
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
