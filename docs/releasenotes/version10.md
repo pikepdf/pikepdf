@@ -85,6 +85,9 @@ the architecture notes on thread safety.
   `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
   are now as long as the dashes. A `Decimal` wrote an invalid operator.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
+- {func}`pikepdf.get_objects_with_ctm` no longer raises `IndexError` on a
+  content stream containing a `Do` operator with no operands. The malformed
+  operator is skipped and the objects drawn after it are still reported.
 
 ## v10.21.0
 
