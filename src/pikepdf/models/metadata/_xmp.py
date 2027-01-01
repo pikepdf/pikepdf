@@ -468,7 +468,9 @@ class XmpDocument:
             if items is None:
                 continue
             result = container()
-            for item in items.iterfind('rdf:li', self.NS):
+            # RDF also allows numbered items (rdf:_1), so accept any element, but
+            # not comments or processing instructions
+            for item in items.iterchildren('*'):
                 insertfn(result, item.text)
             return result
         return ''

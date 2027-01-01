@@ -1735,6 +1735,19 @@ def test_comments_are_not_xmp_array_items(mode):
         assert str(pdf.docinfo['/Author']) == 'Alice; Bob'
 
 
+def test_numbered_rdf_items_are_xmp_array_items():
+    packet = _xmp_packet(
+        '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        '<dc:creator><rdf:Seq><!--draft--><?draft?>'
+        '<rdf:_1>Alice</rdf:_1><rdf:_2>Bob</rdf:_2>'
+        '</rdf:Seq></dc:creator>'
+        '</rdf:Description>'
+    )
+    with _pdf_with_xmp(packet) as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
+            assert meta['dc:creator'] == ['Alice', 'Bob']
+
+
 def _alt_items(xmp: XmpDocument, key: str) -> list[tuple[str | None, str | None]]:
     """Return the (xml:lang, text) of each item of a language alternative."""
     node = next(xmp._get_elements(key))[0]
