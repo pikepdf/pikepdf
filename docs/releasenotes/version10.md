@@ -22,6 +22,9 @@ the architecture notes on thread safety.
   form again for each page that has some of them. The copies had names such as
   `form1[0]+1`, fields under the original name could be missing from the page, and
   a field shown on several pages was split into independent fields.
+- Fixed extracting inline images with a side shorter than 3 pixels, such as
+  one-pixel fills and lines, or longer than 14400 pixels. The same methods raised
+  `ValueError` because these are the size limits of a page.
 
 ## v10.21.0
 
