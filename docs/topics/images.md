@@ -214,7 +214,9 @@ which inverts it: stored `0` presents as white and stored `255` as black. A
 viewer applies `/Decode`; so, by default, does pikepdf when you extract an image.
 {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
 apply `/Decode` as a linear per-channel mapping for grayscale, RGB and CMYK
-raster images, so the extracted image matches what a viewer renders.
+raster images, so the extracted image matches what a viewer renders. For an
+Indexed (palette) image, `/Decode` gives the palette index of each stored sample
+instead of a color, and pikepdf applies it to the palette.
 
 If you instead want the **raw stored sample values** with the least processing --
 for forensic inspection of the underlying data, say -- pass
@@ -226,12 +228,9 @@ for forensic inspection of the underlying data, say -- pass
 >>> shown = pdfimage.as_pil_image()  # default: matches a PDF viewer
 ```
 
-A couple of image types are intentionally unaffected by this parameter, because
-applying `/Decode` ourselves would be wrong:
+Some images are intentionally unaffected by this parameter, because applying
+`/Decode` ourselves would be wrong:
 
-- **Indexed (palette) color spaces**, where `/Decode` remaps *palette indices*
-  rather than colors. pikepdf does not reinterpret these and emits a warning if a
-  non-identity `/Decode` is present.
 - **DCT (JPEG) and JPX (JPEG 2000)** images, whose codecs carry their own color
   semantics -- such as the Adobe `APP14` marker that signals inverted CMYK --
   which Pillow already honors. Re-applying `/Decode` would double-invert them.

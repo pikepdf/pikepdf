@@ -48,6 +48,11 @@ the architecture notes on thread safety.
   text was drawn at the left edge. It also fits auto-sized text, whose font size is
   zero in the `/DA`, into the field instead of always drawing it at 11 pt.
   {issue}`685`
+- Fixed the colours of Indexed (palette) images with a `/Decode` array that is not
+  the default, such as `[1 0]` for a 1-bit image.
+  {meth}`pikepdf.PdfImage.as_pil_image` and {meth}`pikepdf.PdfImage.extract_to`
+  ignored the array and issued a warning. They now use it to look up the colours
+  in the palette, as PDF viewers do.
 
 ## v10.21.0
 
