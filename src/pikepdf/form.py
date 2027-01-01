@@ -454,6 +454,23 @@ class RadioButtonGroup(_FieldWrapper):
     """Represents a radio button group."""
 
     @property
+    def _widgets(self) -> Sequence[Object]:
+        """The dictionaries of the individual radio buttons in this group.
+
+        These are usually the group's /Kids. A group with one button may be merged
+        with it, and then has no /Kids.
+        """
+        obj = self._field.obj
+        if Name.Kids in obj:
+            return tuple(cast('Sequence[Object]', obj.Kids))
+        appearances = obj.get(Name.AP)
+        if isinstance(appearances, Dictionary) and isinstance(
+            appearances.get(Name.N), Dictionary
+        ):
+            return (obj,)
+        return ()
+
+    @property
     def can_toggle_off(self) -> bool:
         """If radio buttons in this group are allowed to be togged off."""
         return not self._field.flags & FormFieldFlag.btn_no_toggle_off
@@ -461,22 +478,18 @@ class RadioButtonGroup(_FieldWrapper):
     @property
     def states(self) -> Sequence[Name]:
         """List the possible on states of all component radio buttons in this group."""
-        if Name.Kids not in self._field.obj:
-            return ()
         states: set[str] = set()
-        for kid in self._field.obj.Kids:
-            states.update(kid.AP.N.keys())
+        for widget in self._widgets:
+            states.update(widget.AP.N.keys())
         states.discard(str(Name.Off))
         return tuple(Name(state) for state in states)
 
     @property
     def options(self) -> Sequence[RadioButtonOption]:
         """A list of all available options."""
-        if Name.Kids not in self._field.obj:
-            return ()
         return tuple(
-            RadioButtonOption(self, cast(Dictionary, kid), index)
-            for index, kid in enumerate(self._field.obj.Kids)
+            RadioButtonOption(self, cast(Dictionary, widget), index)
+            for index, widget in enumerate(self._widgets)
         )
 
     @property
@@ -501,13 +514,13 @@ class RadioButtonGroup(_FieldWrapper):
             # the Form class above works, so all the checks QPDF does should be
             # unneeded.
             self._field.obj.V = value
-            for kid in self._field.obj.Kids:
-                # Set appearance streams for children (individual radio buttons)
-                states = set(kid.AP.N.keys())
+            for widget in self._widgets:
+                # Set appearance streams for the individual radio buttons
+                states = set(widget.AP.N.keys())
                 if value in states:
-                    kid.AS = value
-                elif '/AS' in kid:
-                    kid.AS = Name.Off
+                    widget.AS = value
+                elif '/AS' in widget:
+                    widget.AS = Name.Off
 
     @property
     def selected(self) -> RadioButtonOption | None:
@@ -515,11 +528,9 @@ class RadioButtonGroup(_FieldWrapper):
         value = cast('Name | None', self._field.value)
         if value is None or value == Name.Off:
             return None
-        if Name.Kids not in self._field.obj:
-            return None
-        for index, kid in enumerate(self._field.obj.Kids):
-            if value in kid.AP.N:
-                return RadioButtonOption(self, cast(Dictionary, kid), index)
+        for index, widget in enumerate(self._widgets):
+            if value in widget.AP.N:
+                return RadioButtonOption(self, cast(Dictionary, widget), index)
         log.warning('Radio button group value does not match any radio buttons')
         return None
 

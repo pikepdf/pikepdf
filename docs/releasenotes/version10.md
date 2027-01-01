@@ -85,6 +85,9 @@ the architecture notes on thread safety.
   `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
   are now as long as the dashes. A `Decimal` wrote an invalid operator.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
+- Fixed {class}`pikepdf.form.RadioButtonGroup` for a group with one button that is
+  stored in the same dictionary as the group. It had no options, and setting its
+  value raised `AttributeError` after changing only part of the field.
 
 ## v10.21.0
 

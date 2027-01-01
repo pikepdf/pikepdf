@@ -321,6 +321,78 @@ def test_radio_with_parent(va210966):
     assert field.options[3]._annot_dict.AS == Name('/3')
 
 
+def _merged_radio_button(pdf, **entries):
+    """A radio button whose field and widget are the same dictionary."""
+    appearance = pdf.make_stream(b'', Type=Name.XObject, Subtype=Name.Form)
+    return pdf.make_indirect(
+        Dictionary(
+            Type=Name.Annot,
+            Subtype=Name.Widget,
+            Rect=[0, 0, 20, 20],
+            AS=Name.Off,
+            AP=Dictionary(N=Dictionary(Yes=appearance, Off=appearance)),
+            **entries,
+        )
+    )
+
+
+@pytest.fixture(params=[False, True], ids=['top level', 'with parent'])
+def merged_radio(request):
+    """A form with one radio button that has no /Kids, and the button itself."""
+    with pikepdf.new() as pdf:
+        page = pdf.add_blank_page()
+        entries = dict(FT=Name.Btn, Ff=int(FormFieldFlag.btn_radio))
+        if request.param:
+            button = _merged_radio_button(pdf, T=String('agree'), **entries)
+            top = pdf.make_indirect(Dictionary(T=String('group'), Kids=[button]))
+            button.Parent = top
+            name = 'group.agree'
+        else:
+            top = button = _merged_radio_button(pdf, T=String('agree'), **entries)
+            name = 'agree'
+        page.Annots = pdf.make_indirect(Array([button]))
+        pdf.Root.AcroForm = pdf.make_indirect(Dictionary(Fields=[top]))
+        yield Form(pdf)[name], button
+
+
+def test_radio_merged_with_widget(merged_radio):
+    field, button = merged_radio
+    assert isinstance(field, RadioButtonGroup)
+    assert field.states == (Name.Yes,)
+    assert len(field.options) == 1
+    assert field.options[0].on_value == Name.Yes
+    assert field.selected is None
+    assert not field.options[0].checked
+    # Set value directly
+    field.value = Name.Yes
+    assert (button.V, button.AS) == (Name.Yes, Name.Yes)
+    assert field.options[0].checked
+    assert field.selected is not None
+    assert field.selected.on_value == Name.Yes
+    # Uncheck it again
+    field.options[0].checked = False
+    assert (button.V, button.AS) == (Name.Off, Name.Off)
+    assert field.selected is None
+    # Using `option.select`
+    field.options[0].select()
+    assert (button.V, button.AS) == (Name.Yes, Name.Yes)
+
+
+@pytest.mark.parametrize('appearance', [None, 'empty', 'stream'])
+def test_radio_merged_without_appearance_states(merged_radio, appearance):
+    field, button = merged_radio
+    if appearance is None:
+        del button.AP
+    elif appearance == 'empty':
+        button.AP = Dictionary()
+    else:
+        button.AP = Dictionary(N=button.AP.N.Yes)
+    assert field.states == ()
+    assert field.options == ()
+    button.V = Name.Yes
+    assert field.selected is None
+
+
 def test_choice(dd0293):
     f = Form(dd0293)
     field = f['form1[0].page1[0].#subform[2].DropDownList1[5]']
