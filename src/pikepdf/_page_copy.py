@@ -206,7 +206,11 @@ def _resolve_indices(
         return list(range(n))
     if isinstance(pages, slice):
         return list(range(*pages.indices(n)))
-    return [i if i >= 0 else n + i for i in pages]
+    indices = [i if i >= 0 else n + i for i in pages]
+    # src.pages[] would count an index that is still negative from the end again
+    if any(i < 0 for i in indices):
+        raise IndexError('Accessing nonexistent PDF page number')
+    return indices
 
 
 def _copy_annotations(

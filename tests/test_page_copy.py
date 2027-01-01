@@ -227,6 +227,19 @@ def test_add_pages_from_repeated_pages_get_separate_fields():
     assert _pages_of_widgets(dest, second.Kids) == [3, 2]
 
 
+@pytest.mark.parametrize('pages', [[-4], range(-5, 0), [0, -6]])
+def test_add_pages_from_rejects_index_before_first_page(pages):
+    src = Pdf.new()
+    for width in (100, 200, 300):
+        src.add_blank_page(page_size=(width, 100))
+    dest = Pdf.new()
+    with pytest.raises(IndexError):
+        dest.add_pages_from(src, pages)
+    assert len(dest.pages) == 0
+    dest.add_pages_from(src, [-3])  # -3 is still the first of three pages
+    assert dest.pages[0].mediabox[2] == 100
+
+
 def _count_widgets(pdf):
     total = 0
     for p in pdf.pages:

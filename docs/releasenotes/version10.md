@@ -85,6 +85,10 @@ the architecture notes on thread safety.
   `canvas.do.dashes(3)`, made a solid line because each gap had no length; the gaps
   are now as long as the dashes. A `Decimal` wrote an invalid operator.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
+- {meth}`pikepdf.Pdf.add_pages_from` now raises `IndexError` for a negative page
+  index that is before the first page. It was counted from the end a second time,
+  so the last five pages of a three-page document, `range(-5, 0)`, gave five
+  pages, with pages 2 and 3 copied twice.
 
 ## v10.21.0
 
