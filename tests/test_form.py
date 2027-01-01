@@ -1006,3 +1006,40 @@ def test_text_max_length_parent_cycle(parent_kind):
             assert field.max_length is None
         finally:
             del second.Parent
+
+
+@pytest.mark.parametrize(
+    'mode', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+)
+@pytest.mark.parametrize('paired', [False, True])
+def test_choice_inherited_options(mode, paired):
+    with mode(), Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        options = (
+            [['Red', 'Red label'], ['Blue', 'Blue label']]
+            if paired
+            else ['Red', 'Blue']
+        )
+        parent = pdf.make_indirect(Dictionary(FT=Name.Ch, T='Parent', Opt=options))
+        child = pdf.make_indirect(
+            Dictionary(
+                T='Child', Parent=parent, Subtype=Name.Widget, Rect=[0, 0, 100, 20]
+            )
+        )
+        parent.Kids = Array([child])
+        page.Annots = Array([child])
+        pdf.Root.AcroForm = Dictionary(Fields=[parent])
+        field = Form(pdf)['Parent.Child']
+        assert [str(option.export_value) for option in field.options] == ['Red', 'Blue']
+        field.value = 'Red'
+        assert field.selected.is_preset
+        assert field.selected.display_value == ('Red label' if paired else 'Red')
+        field.options[1].select()
+        assert field.value == 'Blue'
+        with pytest.raises(ValueError, match='Not a valid option'):
+            field.value = 'Green'
+        for local_options in (Array([]), String('malformed')):
+            child.Opt = local_options
+            assert field.options == ()
+            with pytest.raises(ValueError, match='Not a valid option'):
+                field.value = 'Red'

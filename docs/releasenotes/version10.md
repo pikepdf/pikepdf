@@ -25,6 +25,9 @@ the architecture notes on thread safety.
 - Fixed extracting inline images with a side shorter than 3 pixels, such as
   one-pixel fills and lines, or longer than 14400 pixels. The same methods raised
   `ValueError` because these are the size limits of a page.
+- Fixed {class}`pikepdf.form.ChoiceField` ignoring options inherited from a
+  parent field. The options can now be listed and selected, including pairs
+  of export values and display labels.
 
 ## v10.21.0
 
