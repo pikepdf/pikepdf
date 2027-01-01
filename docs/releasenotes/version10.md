@@ -16,6 +16,13 @@ free-threaded use required building from source. As always, coordinating
 concurrent modification of the same object across threads requires a lock -- see
 the architecture notes on thread safety.
 
+## v10.22.0 (unreleased)
+
+- {meth}`pikepdf.Pdf.add_pages_from` no longer adds the fields of a multi-page
+  form again for each page that has some of them. The copies had names such as
+  `form1[0]+1`, fields under the original name could be missing from the page, and
+  a field shown on several pages was split into independent fields.
+
 ## v10.21.0
 
 - Security: pikepdf now requires Pillow 13.0.0 or newer. With Pillow older than

@@ -47,8 +47,10 @@ def test_add_pages_from_matches_job_field_structure():
     res = _resources()
     f1, f2 = str(res / 'form.pdf'), str(res / 'form_dd0293.pdf')
 
+    # Take one page of the second form. qpdf adds the fields again for each page
+    # they are on, see test_add_pages_from_keeps_fields_of_multipage_form.
     out = tempfile.mktemp(suffix='.pdf')
-    Job(['pikepdf', '--empty', '--pages', f1, f2, '--', out]).run()
+    Job(['pikepdf', '--empty', '--pages', f1, f2, '1', '--', out]).run()
     with Pdf.open(out) as j:
         job_terminal = len(j.acroform.fields)
         job_toplevel = len(j.Root.AcroForm.Fields)
@@ -57,11 +59,11 @@ def test_add_pages_from_matches_job_field_structure():
     pdf = Pdf.new()
     with Pdf.open(f1) as s1, Pdf.open(f2) as s2:
         r1 = pdf.add_pages_from(s1)
-        r2 = pdf.add_pages_from(s2)
+        r2 = pdf.add_pages_from(s2, pages=[0])
 
     assert r1.forms == 'preserve'
     assert r1.pages_added == 1
-    assert r2.pages_added == 4
+    assert r2.pages_added == 1
     assert pdf.acroform.exists
     assert len(pdf.acroform.fields) == job_terminal
     assert len(pdf.Root.AcroForm.Fields) == job_toplevel
@@ -172,6 +174,57 @@ def test_add_pages_from_reports_partial_fields_three_level():
     dest = Pdf.new()
     result = dest.add_pages_from(src, pages=[0])  # copy only page 0
     assert 'Root' in result.partial_fields
+
+
+def _pages_of_widgets(pdf, widgets):
+    """Return the index of the page that each widget is on."""
+    page_of = {
+        annot.objgen: i
+        for i, page in enumerate(pdf.pages)
+        for annot in page.obj.get(Name.Annots, [])
+    }
+    return [page_of.get(widget.objgen) for widget in widgets]
+
+
+def test_add_pages_from_keeps_fields_of_multipage_form():
+    # The fields of all pages have one ancestor, as is usual in XFA-based forms
+    with Pdf.open(_resources() / 'form_dd0293.pdf') as src:
+        names = [f.fully_qualified_name for f in src.acroform.fields]
+        dest = Pdf.new()
+        result = dest.add_pages_from(src)
+
+    assert result.fields_added == len(names)
+    assert result.renamed_fields == {}
+    fields = dest.acroform.fields
+    assert sorted(f.fully_qualified_name for f in fields) == sorted(names)
+    assert None not in _pages_of_widgets(dest, [f.obj for f in fields])
+
+
+def test_add_pages_from_keeps_field_with_widgets_on_two_pages():
+    src = _two_page_shared_field_pdf()
+    for page in src.pages:
+        page.Annots[0].P = page.obj
+    dest = Pdf.new()
+    result = dest.add_pages_from(src)
+
+    assert result.renamed_fields == {}
+    (field,) = dest.Root.AcroForm.Fields
+    assert field.T == 'Shared'
+    assert _pages_of_widgets(dest, field.Kids) == [0, 1]
+    for page in dest.pages:
+        assert page.Annots[0].P.objgen == page.obj.objgen
+
+
+def test_add_pages_from_repeated_pages_get_separate_fields():
+    src = _two_page_shared_field_pdf()
+    dest = Pdf.new()
+    dest.add_pages_from(src, pages=[0, 1, 1, 0])
+
+    first, second = dest.Root.AcroForm.Fields
+    assert first.T == 'Shared'
+    assert _pages_of_widgets(dest, first.Kids) == [0, 1]
+    assert second.T == 'Shared+1'
+    assert _pages_of_widgets(dest, second.Kids) == [3, 2]
 
 
 def _count_widgets(pdf):
