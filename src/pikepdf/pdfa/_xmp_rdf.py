@@ -168,11 +168,20 @@ class Reading:
             order they occur.
         problems: Everything the reader did not accept.
         parsed: False if the packet is not well-formed XMP.
+        declared_namespaces: Unique ``(prefix, uri)`` namespace declarations
+            found on elements in the packet, in encounter order.
+        used_namespaces: Namespace URIs used by element tags or attributes in
+            the packet.
+        has_default_namespace: True if any element declares a default
+            namespace (``xmlns="..."``).
     """
 
     properties: dict[str, Value] = field(default_factory=dict)
     problems: list[Problem] = field(default_factory=list)
     parsed: bool = True
+    declared_namespaces: list[tuple[str, str]] = field(default_factory=list)
+    used_namespaces: set[str] = field(default_factory=set)
+    has_default_namespace: bool = False
 
     def text(self, key: str) -> str | None:
         """Return the text of a simple property, or None."""
@@ -207,6 +216,26 @@ def _has_special_nodes(node: etree._Element) -> bool:
         isinstance(child, etree._Entity | etree._ProcessingInstruction)
         for child in node
     )
+
+
+def _collect_namespaces(root: etree._Element, reading: Reading) -> None:
+    """Record every namespace declaration and used namespace URI in *root*."""
+    seen: set[tuple[str, str]] = set()
+    for elem in root.iter():
+        if not isinstance(elem.tag, str):
+            continue
+        for prefix, uri in elem.nsmap.items():
+            if prefix is None:
+                reading.has_default_namespace = True
+            elif uri is not None and (prefix, uri) not in seen:
+                seen.add((prefix, uri))
+                reading.declared_namespaces.append((prefix, uri))
+        if elem.tag.startswith('{'):
+            reading.used_namespaces.add(elem.tag[1:].partition('}')[0])
+        for attr in elem.attrib:
+            name = str(attr)
+            if name.startswith('{'):
+                reading.used_namespaces.add(name[1:].partition('}')[0])
 
 
 class _Reader:
@@ -244,7 +273,9 @@ class _Reader:
         if tree.docinfo.doctype:  # type: ignore[union-attr]
             self.fail("XMP has a document type declaration")
             return self.reading
-        rdf = self.find_rdf(tree.getroot())
+        root = tree.getroot()
+        _collect_namespaces(root, self.reading)
+        rdf = self.find_rdf(root)
         if rdf is None:
             return self.reading
         if rdf.attrib:
