@@ -458,17 +458,19 @@ class RadioButtonGroup(_FieldWrapper):
         """The dictionaries of the individual radio buttons in this group.
 
         These are usually the group's /Kids. A group with one button may be merged
-        with it, and then has no /Kids.
+        with it, and then has no /Kids. A button with an empty /Rect may have no
+        appearances, and is not included.
         """
         obj = self._field.obj
-        if Name.Kids in obj:
-            return tuple(cast('Sequence[Object]', obj.Kids))
-        appearances = obj.get(Name.AP)
-        if isinstance(appearances, Dictionary) and isinstance(
+        buttons = cast('Sequence[Object]', obj.Kids) if Name.Kids in obj else (obj,)
+        return tuple(button for button in buttons if self._has_states(button))
+
+    @staticmethod
+    def _has_states(button: Object) -> bool:
+        appearances = button.get(Name.AP)
+        return isinstance(appearances, Dictionary) and isinstance(
             appearances.get(Name.N), Dictionary
-        ):
-            return (obj,)
-        return ()
+        )
 
     @property
     def can_toggle_off(self) -> bool:
