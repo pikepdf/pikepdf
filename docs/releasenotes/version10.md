@@ -82,7 +82,8 @@ the architecture notes on thread safety.
   or 4 bits per component, and to CCITT and JBIG2 images. This is how many programs
   store a GIF or PNG that has a transparent palette colour; it came out opaque.
   A palette image is still returned in mode `P`, with Pillow's
-  `info['transparency']` set; the other images now have an alpha channel, and an
+  `info['transparency']` set; the other images now have an alpha channel (mode `LA`
+  for grayscale images, including those with 1 bit per component), and an
   image with a CMYK palette is saved as `.png` instead of `.tiff`. Pass
   `apply_mask=False` to get the opaque image as before. A
   JPEG with such a mask raised `PdfError`, and is now extracted with it.

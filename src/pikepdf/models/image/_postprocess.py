@@ -121,8 +121,9 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
     Returns *im* unchanged when no mask is present. A colour-key mask of a palette
     image makes entries of the palette transparent instead, which keeps the image's
     mode and pixels. Pillow has no 16-bit grayscale mode with an alpha channel, so
-    I;16 is reduced to LA with a warning. Other modes that cannot carry an alpha
-    channel (1, CMYK, LAB) are converted to RGBA with a warning.
+    I;16 is reduced to LA with a warning. A bilevel image becomes LA if it has a
+    colour-key mask. Other modes that cannot carry an alpha channel (CMYK, LAB, and 1
+    with other masks) are converted to RGBA with a warning.
     """
     if im.mode == 'P' and pim.indexed and not isinstance(pim.obj.get('/SMask'), Stream):
         mask = pim.obj.get('/Mask')
@@ -145,6 +146,13 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
             stacklevel=3,
         )
         im = _mask_grayscale(im)
+        im.putalpha(alpha)
+    elif im.mode == '1' and not (
+        isinstance(pim.obj.get('/SMask'), Stream)
+        or isinstance(pim.obj.get('/Mask'), Stream)
+    ):
+        # Only a colour-key mask, since soft and explicit masks return RGBA until v11
+        im = im.convert('L')
         im.putalpha(alpha)
     elif im.mode == 'RGB':
         im.putalpha(alpha)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+import warnings
 import zlib
 from collections.abc import Sequence
 from contextlib import contextmanager, nullcontext
@@ -3442,10 +3443,43 @@ def test_colorkey_mask_ccitt(sandwich):
     opaque = PdfImage(xobj).as_pil_image()
     xobj.Mask = Array([1, 1])
     im = PdfImage(xobj).as_pil_image()
+    assert im.mode == 'LA'
     # White, which is most of the page, is transparent
     assert (
         im.getchannel('A').tobytes() == ImageOps.invert(opaque.convert('L')).tobytes()
     )
+
+
+@pytest.mark.parametrize('space', ['DeviceGray', 'ICCBased', 'CalGray'])
+def test_colorkey_mask_1bit_gray_produces_la(resources, space):
+    pim = _colorkey_image(b'\x40\x80', Name.DeviceGray, 1, (2, 2), [1, 1])
+    if space == 'ICCBased':
+        icc = pim._pdf_source.make_stream((resources / 'Gray.icc').read_bytes(), N=1)
+        pim.obj.ColorSpace = Array([Name.ICCBased, icc])
+    elif space == 'CalGray':
+        params = Dictionary(WhitePoint=[0.9505, 1.0, 1.089], Gamma=2.2)
+        pim.obj.ColorSpace = Array([Name.CalGray, params])
+    out = BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')  # no information is lost
+        assert pim.extract_to(stream=out) == '.png'
+    im = Image.open(out)
+    assert im.mode == 'LA'
+    assert im.tobytes() == b'\x00\xff\xff\x00\xff\x00\x00\xff'
+    if space != 'DeviceGray':
+        profile = ImageCms.ImageCmsProfile(BytesIO(im.info['icc_profile']))
+        assert profile.profile.xcolor_space == 'GRAY'
+
+
+def test_1bit_gray_with_other_masks_stays_rgba():
+    """A soft mask takes precedence over a colour-key mask; see issue 842."""
+    pim = _image_with_smask(Name.DeviceGray, b'\x40', 2, 1, b'\xff\x80')
+    pim.obj.BitsPerComponent = 1
+    pim.obj.Mask = Array([1, 1])
+    with pytest.warns(UserWarning, match='converting to RGBA'):
+        im = pim.as_pil_image()
+    assert im.mode == 'RGBA'
+    assert im.getchannel('A').tobytes() == b'\xff\x80'
 
 
 @pytest.mark.parametrize('mask', [[1], [1, 1, 2, 2], [Name.A, Name.B]])
