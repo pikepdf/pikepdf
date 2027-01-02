@@ -393,6 +393,26 @@ def test_radio_merged_without_appearance_states(merged_radio, appearance):
     assert field.selected is None
 
 
+@pytest.mark.parametrize('bare_index', [0, 1])
+def test_radio_button_without_appearance(form, bare_index):
+    # A widget with an empty /Rect need not have an /AP (ISO 32000-2, 12.5.2)
+    field = Form(form)['Group4']
+    buttons = list(field.obj.Kids)
+    bare = buttons.pop(bare_index)
+    bare.Rect = Array([0, 0, 0, 0])
+    del bare.AP
+    del bare.AS
+    (button,) = buttons
+    (on_value,) = (Name(key) for key in button.AP.N.keys() if key != Name.Off)
+    field.value = on_value
+    assert field.value == on_value
+    assert button.AS == on_value
+    assert Name.AS not in bare
+    assert field.states == (on_value,)
+    assert field.selected.on_value == on_value
+    assert [option.on_value for option in field.options] == [on_value]
+
+
 def test_choice(dd0293):
     f = Form(dd0293)
     field = f['form1[0].page1[0].#subform[2].DropDownList1[5]']
