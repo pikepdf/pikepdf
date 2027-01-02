@@ -112,6 +112,12 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- Reduced-precision metadata dates are now validated when they are converted
+  between XMP and DocumentInfo. An XMP `xmp:CreateDate` of `2023-13` was copied
+  to DocumentInfo as `D:202313`, and a DocumentInfo date of `D:20230230` was
+  copied to XMP as `2023-02-30`; both now raise `ValueError`, as full dates
+  already did. A reduced-precision XMP date with trailing whitespace, such as
+  `2023-11` followed by a newline, is now accepted, as a full date already was.
 
 ## v10.21.0
 

@@ -200,6 +200,21 @@ class AuthorConverter(Converter):
         return '; '.join(author for author in xmp_val if author is not None)
 
 
+def _validate_reduced_date(
+    year: int, month: int | None = None, day: int | None = None
+) -> None:
+    """Raise ValueError if a reduced-precision date is not a real date.
+
+    A year alone, a year-month, and a date are all checked the way the
+    full-precision paths check them, so ``2023-13`` and ``D:20230230`` are
+    rejected instead of being copied into the other representation.
+    """
+    try:
+        date(year, 1 if month is None else month, 1 if day is None else day)
+    except ValueError as e:
+        raise ValueError(f"Date is not a valid calendar date: {e}") from e
+
+
 class DateConverter(Converter):
     """Convert XMP dates to DocumentInfo."""
 
@@ -213,14 +228,24 @@ class DateConverter(Converter):
         val = _strip_pdf_date(docinfo_val).removeprefix('D:')
         if len(val) in (4, 6, 8) and val.isdigit():
             # Reduced precision: keep year, year-month, or date only as is
+            _validate_reduced_date(
+                int(val[:4]),
+                int(val[4:6]) if len(val) >= 6 else None,
+                int(val[6:8]) if len(val) == 8 else None,
+            )
             return '-'.join(filter(None, (val[:4], val[4:6], val[6:8])))
         return decode_pdf_date(docinfo_val).isoformat()
 
     @staticmethod
     def docinfo_from_xmp(xmp_val: str) -> str:
         """Derive DocumentInfo from XMP."""
+        xmp_val = xmp_val.strip()
         if len(xmp_val) in (4, 7) and 'T' not in xmp_val:
             # Reduced precision: year or year-month only
+            year, _, month = xmp_val.partition('-')
+            if not year.isdigit() or (month and not month.isdigit()):
+                raise ValueError(f"Date string is not a valid XMP date: {xmp_val!r}")
+            _validate_reduced_date(int(year), int(month) if month else None)
             return f'D:{xmp_val.replace("-", "")}'
         if len(xmp_val) == 10 and 'T' not in xmp_val:
             d = parse_xmp_date(xmp_val)  # Validates the date
