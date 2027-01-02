@@ -3,9 +3,9 @@
 
 """Checks of the document XMP metadata packet.
 
-The raw packet is checked with regular expressions (encoding, packet header,
-namespace declarations) and its properties with the strict reader in
-`pikepdf.pdfa._xmp_rdf`, against the allowlists in
+The raw packet is checked for UTF-8 encoding and its packet header, and its
+namespace declarations and properties are checked with the strict XML reader
+in `pikepdf.pdfa._xmp_rdf`, against the allowlists in
 ``data/xmp_properties.json``.
 """
 
@@ -22,8 +22,6 @@ from pikepdf.pdfa._flavour import Flavour
 from pikepdf.pdfa._xmp_rdf import Reading, read_packet, tables
 
 _PACKET_HEADER = re.compile(r'<\?xpacket\s+(?!end\s*=)(.*?)\?>', re.DOTALL)
-_XMLNS = re.compile(r'''xmlns:([A-Za-z0-9_.-]+)\s*=\s*(["'])(.*?)\2''', re.DOTALL)
-_DEFAULT_XMLNS = re.compile(r'''\sxmlns\s*=''')
 
 PDFAID = 'http://www.aiim.org/pdfa/ns/id/'
 DC = 'http://purl.org/dc/elements/1.1/'
@@ -69,8 +67,8 @@ def check_metadata(ctx: ValidationContext) -> None:
         return
 
     _check_packet_header(ctx, text, where)
-    _check_namespaces(ctx, text, where)
     reading = read_packet(raw, ctx.flavour)
+    _check_namespaces(ctx, reading, where)
     _report_problems(ctx, reading, where)
     if not reading.parsed:
         return
@@ -106,13 +104,8 @@ def permitted_namespaces(flavour: Flavour) -> frozenset[str]:
     )
 
 
-def namespace_used(text: str, prefix: str) -> bool:
-    """Return True if an element or attribute name in *text* uses *prefix*."""
-    return bool(re.search(rf'[<\s/]{re.escape(prefix)}:[A-Za-z_]', text))
-
-
-def disallowed_namespaces(text: str, flavour: Flavour) -> list[tuple[str, str]]:
-    """Return the ``(prefix, uri)`` declarations in an XMP packet not permitted.
+def disallowed_namespaces(reading: Reading, flavour: Flavour) -> list[tuple[str, str]]:
+    """Return the ``(prefix, uri)`` declarations in *reading* not permitted.
 
     Declarations of permitted namespaces, and unused declarations of
     namespaces that may only be declared, are not returned.
@@ -124,32 +117,32 @@ def disallowed_namespaces(text: str, flavour: Flavour) -> list[tuple[str, str]]:
         if not prefix.startswith('$')
     }
     result = []
-    for prefix, _quote, uri in _XMLNS.findall(text):
+    for prefix, uri in reading.declared_namespaces:
         if uri in allowed:
             continue
-        if uri in declaration_only and not namespace_used(text, prefix):
+        if uri in declaration_only and uri not in reading.used_namespaces:
             continue
         result.append((prefix, uri))
     return result
 
 
-def _check_namespaces(ctx: ValidationContext, text: str, where: str) -> None:
+def _check_namespaces(ctx: ValidationContext, reading: Reading, where: str) -> None:
     rule = ctx.rule('6.7.9-2', '6.6.2.3.1-1')
-    if _DEFAULT_XMLNS.search(text):
+    if reading.has_default_namespace:
         ctx.deny(
             'pikepdf:xmp-default-namespace',
             where,
             "XMP uses a default namespace",
             'unsupported',
         )
-    for prefix, _quote, uri in _XMLNS.findall(text):
+    for prefix, uri in reading.declared_namespaces:
         if uri == PDFAID and prefix != 'pdfaid':
             ctx.deny(
                 ctx.rule('6.7.11-4', '6.6.4-4'),
                 where,
                 f"PDF/A identification namespace uses prefix {prefix!r}",
             )
-    for prefix, uri in disallowed_namespaces(text, ctx.flavour):
+    for prefix, uri in disallowed_namespaces(reading, ctx.flavour):
         ctx.deny(rule, where, f"XMP namespace {prefix}={uri} is not permitted")
 
 

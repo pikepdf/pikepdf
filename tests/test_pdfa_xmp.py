@@ -448,3 +448,72 @@ def test_1b_info_date_before_gregorian_calendar_not_approved():
     assert [(f.rule, f.kind) for f in report.findings] == [
         ('ISO_19005_1:6.7.3-1', 'unsupported')
     ], report.summary()
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        pytest.param("XML Guide: xmlns='http://example.com'", id='default-xmlns'),
+        pytest.param("Example xmlns:foo='http://example.com'", id='foreign-xmlns'),
+        pytest.param(
+            "Spec says xmlns:p='http://www.aiim.org/pdfa/ns/id/'",
+            id='pdfaid-prefix',
+        ),
+    ],
+)
+def test_xmlns_like_text_in_metadata_values_accepted(text, tmp_path):
+    """Text in property values or attributes is not a namespace declaration."""
+    with make_image_only_pdf('2') as pdf:
+        with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
+            meta['dc:title'] = text
+            meta['xmp:CreatorTool'] = text
+        path = save_candidate(pdf, tmp_path / 'out.pdf', '2')
+    report = validate_written(path, '2b')
+    assert report.passed, report.summary()
+    assert_verapdf_agrees(path, '2b')
+
+
+def test_xmlns_like_text_in_comment_and_unused_declaration_only_accepted():
+    """XML comments and text mentioning an unused declaration-only prefix pass."""
+    with make_image_only_pdf('2') as pdf:
+        _set_rdf_body(
+            pdf,
+            '<!-- xmlns="http://example.com" xmlns:bad="http://example.com/bad" -->'
+            '<rdf:Description rdf:about="" xmlns:iX="http://ns.adobe.com/iX/1.0/"'
+            ' xmp:Label="See iX:example"/>',
+        )
+        report = check(pdf, '2b')
+    assert report.passed, report.summary()
+
+
+def test_used_declaration_only_namespace_denied():
+    with make_image_only_pdf('2') as pdf:
+        _set_rdf_body(
+            pdf,
+            '<rdf:Description rdf:about="" xmlns:iX="http://ns.adobe.com/iX/1.0/"'
+            ' iX:changes="x"/>',
+        )
+        report = check(pdf, '2b')
+    assert 'ISO_19005_2:6.6.2.3.1-1' in rule_ids(report)
+
+
+def test_default_namespace_declaration_still_denied():
+    with make_image_only_pdf('2') as pdf:
+        _set_rdf_body(
+            pdf,
+            '<rdf:Description rdf:about="" xmlns="http://example.com/default"/>',
+        )
+        report = check(pdf, '2b')
+    assert ('pikepdf:xmp-default-namespace', 'unsupported') in {
+        (f.rule, f.kind) for f in report.findings
+    }
+
+
+def test_redeclared_prefix_to_foreign_namespace_denied():
+    with make_image_only_pdf('2') as pdf:
+        _set_rdf_body(
+            pdf,
+            '<rdf:Description rdf:about="" xmlns:xmp="http://example.com/evil"/>',
+        )
+        report = check(pdf, '2b')
+    assert 'ISO_19005_2:6.6.2.3.1-1' in rule_ids(report)

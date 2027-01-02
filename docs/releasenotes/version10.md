@@ -112,6 +112,11 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- Fixed {mod}`pikepdf.pdfa` XMP namespace validation falsely rejecting valid
+  documents whose metadata text, attributes, or XML comments contain strings
+  like `xmlns=...`, `xmlns:prefix=...`, or an unused declaration-only prefix.
+  Namespace declarations and usage are now read from the parsed XML tree rather
+  than matched with regular expressions over the raw XMP text.
 
 ## v10.21.0
 
