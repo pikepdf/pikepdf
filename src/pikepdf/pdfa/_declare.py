@@ -15,6 +15,7 @@ from pikepdf._version import __version__ as pikepdf_version
 from pikepdf.models.metadata import DateConverter
 from pikepdf.pdfa._dates import assume_local_time_zone, assume_local_time_zone_iso
 from pikepdf.pdfa._flavour import Flavour
+from pikepdf.pdfa._xmp import info_date_agrees
 from pikepdf.pdfa._xmp_rdf import (
     Reading,
     Value,
@@ -240,9 +241,13 @@ def sync_docinfo_from_xmp(pdf: Pdf, flavour: str) -> None:
     validator's strict XMP reader, so they are the values it compares:
     /Title and /Subject from the ``x-default`` item, /Author from
     dc:creator. An entry is removed if its XMP equivalent is missing or
-    cannot be represented, and /Author is removed from PDF/A-1 when there is
-    more than one creator. Where there is, other flavours join the creators
-    with semicolons, as pikepdf does.
+    cannot be represented: /Author is removed from PDF/A-1 when there is
+    more than one creator, and /CreationDate and /ModDate are removed from
+    PDF/A-1 when the XMP date cannot be represented equivalently in DocInfo
+    (for example, when it has fractional seconds, lacks a time zone, or
+    precedes the Gregorian calendar). For other flavours, multiple creators
+    are joined with semicolons and DocInfo dates are written as pikepdf
+    normally does.
 
     Nothing is changed if the packet is not well-formed.
 
@@ -280,6 +285,12 @@ def _sync_docinfo(
                 # A value without text raises TypeError, handled below
                 text = DateConverter.docinfo_from_xmp(value.text)  # type: ignore[arg-type]
             except (ValueError, TypeError):
+                text = None
+            if (
+                text is not None
+                and pdfa_flavour.part == 1
+                and not info_date_agrees(text, value.text)
+            ):
                 text = None
         else:
             text = value.text

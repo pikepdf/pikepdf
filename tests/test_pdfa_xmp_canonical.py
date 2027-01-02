@@ -390,6 +390,69 @@ def test_multiple_creators(part, author, tmp_path):
     assert validate_written(out, f'{part}b').passed
 
 
+@pytest.mark.parametrize(
+    'xmp_date, info_in, expected_2b',
+    [
+        pytest.param(
+            '2024-06-15T12:34:56.500Z',
+            "D:20240615123456+00'00",
+            "D:20240615123456+00'00",
+            id='fractional-utc',
+        ),
+        pytest.param(
+            '2024-06-15T12:34:56.123456+02:00',
+            None,
+            "D:20240615123456+02'00",
+            id='microseconds-offset',
+        ),
+        pytest.param('2024-06', 'D:202406', 'D:202406', id='year-month'),
+        pytest.param('2024', 'D:2024', 'D:2024', id='year-only'),
+        pytest.param(
+            '1500-01-01T00:00:00Z',
+            "D:15000101000000+00'00",
+            "D:15000101000000+00'00",
+            id='pre-gregorian',
+        ),
+    ],
+)
+@pytest.mark.parametrize('part', ['1', '2'])
+def test_non_equivalent_xmp_dates_omitted_from_1b_docinfo(
+    part, xmp_date, info_in, expected_2b, tmp_path
+):
+    body = D.format(
+        f'<xmp:CreateDate>{xmp_date}</xmp:CreateDate>'
+        f'<xmp:ModifyDate>{xmp_date}</xmp:ModifyDate>'
+    )
+    info = {'/CreationDate': info_in, '/ModDate': info_in} if info_in else None
+    with make_input(body, info) as pdf:
+        pdf.save(tmp_path / 'in.pdf')
+    out = convert(tmp_path / 'in.pdf', tmp_path / 'out.pdf', f'{part}b')
+    with pikepdf.open(out) as pdf:
+        meta = pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False)
+        assert meta['xmp:CreateDate'] == xmp_date
+        assert meta['xmp:ModifyDate'] == xmp_date
+        expected = None if part == '1' else expected_2b
+        for key in (Name.CreationDate, Name.ModDate):
+            value = pdf.docinfo.get(key)
+            assert (None if value is None else str(value)) == expected
+    report = validate_written(out, f'{part}b')
+    assert report.passed, report.summary()
+    assert_verapdf_agrees(out, f'{part}b')
+
+
+def test_zero_fractional_second_date_kept_in_1b_docinfo(tmp_path):
+    xmp_date = '2024-06-15T12:34:56.000Z'
+    body = D.format(f'<xmp:CreateDate>{xmp_date}</xmp:CreateDate>')
+    with make_input(body, None) as pdf:
+        pdf.save(tmp_path / 'in.pdf')
+    out = convert(tmp_path / 'in.pdf', tmp_path / 'out.pdf', '1b')
+    with pikepdf.open(out) as pdf:
+        assert str(pdf.docinfo.CreationDate) == "D:20240615123456+00'00"
+    report = validate_written(out, '1b')
+    assert report.passed, report.summary()
+    assert_verapdf_agrees(out, '1b')
+
+
 def test_canonical_packet_keeps_permitted_forms():
     body = (
         D.format(

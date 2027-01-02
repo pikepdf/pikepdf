@@ -112,6 +112,13 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- Fixed {func}`pikepdf.pdfa.prepare` and {func}`pikepdf.pdfa.save` for PDF/A-1b
+  when `xmp:CreateDate` or `xmp:ModifyDate` cannot be represented equivalently
+  in DocumentInfo (such as timestamps with fractional seconds, year or
+  year-month dates without a time zone, or dates before the Gregorian calendar).
+  DocumentInfo `/CreationDate` and `/ModDate` are now omitted for PDF/A-1b in
+  those cases while keeping the XMP timestamps intact, rather than writing
+  entries that fail ISO 19005-1 6.7.3 validation.
 
 ## v10.21.0
 

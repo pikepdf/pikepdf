@@ -236,6 +236,11 @@ def _dates_equal(info: str, xmp: str | None) -> bool:
     return a == b
 
 
+def info_date_agrees(info: str, xmp: str | None) -> bool:
+    """Return True if PDF/A-1 accepts *info* as equivalent to *xmp*."""
+    return _date_unsupported(info, xmp) is None and _dates_equal(info, xmp)
+
+
 def _xmp_equivalent(reading: Reading, key: str, comparison: str) -> str | None:
     value = reading.properties.get(key)
     if value is None:

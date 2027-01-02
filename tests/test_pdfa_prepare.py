@@ -508,3 +508,35 @@ def test_metadata_steps_explicit_conversion(sample, flavour, los_angeles_tz):
     with pikepdf.explicit_conversion():
         explicit = _run_metadata_steps(samples[sample], flavour)
     assert explicit == implicit
+
+
+@pytest.mark.parametrize(
+    'xmp_date',
+    [
+        '2024-06-15T12:34:56.500Z',
+        '2024-06-15T12:34:56.500',
+        '2024-06',
+        '2024',
+    ],
+)
+def test_prepare_1b_idempotent_with_non_equivalent_xmp_dates(
+    xmp_date, los_angeles_tz, tmp_path
+):
+    with make_image_only_pdf('1') as pdf:
+        with pdf.open_metadata(
+            set_pikepdf_as_editor=False, update_docinfo=False
+        ) as meta:
+            meta['xmp:CreateDate'] = xmp_date
+            meta['xmp:ModifyDate'] = xmp_date
+        prepare(pdf, '1b')
+        assert Name.CreationDate not in pdf.docinfo
+        assert Name.ModDate not in pdf.docinfo
+        first = save_bytes(pdf, '1b')
+        again = prepare(pdf, '1b')
+        assert not again.changed, again
+        second = save_bytes(pdf, '1b')
+        assert _without_metadata_date(first) == _without_metadata_date(second)
+        path = tmp_path / 'out.pdf'
+        path.write_bytes(first)
+    report = validate_written(path, '1b')
+    assert report.verdict == 'pass', report.summary()
