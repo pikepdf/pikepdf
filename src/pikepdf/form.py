@@ -12,6 +12,7 @@ from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, Decimal
+from itertools import accumulate
 from typing import Any, TypeVar, cast
 
 from pikepdf import (
@@ -29,6 +30,7 @@ from pikepdf import (
     Operator,
     Page,
     Pdf,
+    PikepdfError,
     Rectangle,
     Stream,
     String,
@@ -1123,6 +1125,59 @@ def _text_appearance_combed(pdf: Pdf, form: AcroForm, field: AcroFormField) -> N
         _apply_appearance_stream(pdf, annot, cs, bbox, da_info)
 
 
+def _replace_variable_text(
+    appearance: Object | None, bbox: Rectangle, text: bytes
+) -> tuple[bytes, Dictionary] | None:
+    """Put the new text into an old appearance stream, keeping what else it draws.
+
+    As ISO 32000-1, 12.7.3.3 says, the text replaces what is between /Tx BMC and EMC, or
+    follows a stream without these marks. Returns the content and a copy of the old
+    resources, or None if the text has to be the whole appearance.
+    """
+    if not isinstance(appearance, Stream):
+        return None
+    head: list[Any] = []
+    tail: list[Any] = []
+    part, depth = head, 0
+    try:
+        for inst in parse_content_stream(appearance):
+            operator = str(inst.operator)
+            if depth:  # Inside the marks, where the old text is
+                depth += {'BMC': 1, 'BDC': 1, 'EMC': -1}.get(operator, 0)
+            elif operator in ('BMC', 'BDC') and Name.Tx in list(inst.operands)[:1]:
+                part, depth = tail, 1
+            else:
+                part.append(inst)
+        operators = [str(inst.operator) for inst in head]
+        # How many q are open after each operator before the text
+        q_open = [*accumulate({'q': 1, 'Q': -1}.get(op, 0) for op in operators)]
+        closed = q_open[-1:] in ([], [0])
+        if operators.count('BT') != operators.count('ET'):
+            return None  # The new text would be inside a text object
+        shows = {'Tj', 'TJ', "'", '"', 'Do', 'INLINE IMAGE'}
+        if part is head and (not closed or shows & {*operators}):
+            return None  # Without marks, this may be the old value
+        # The text is laid out for an untransformed box of the size of the annotation
+        box = Rectangle(cast(Array, appearance.BBox))
+        off = box.llx, box.lly, box.width - bbox.width, box.height - bbox.height
+        matrix = Matrix(appearance.get(Name.Matrix, Matrix()))
+        if matrix != Matrix() or max(map(abs, off)) > 0.5:  # Writers round the box
+            return None
+        before, after = unparse_content_stream(head), unparse_content_stream(tail)
+        # Copies, so that adding the font does not change a shared dictionary
+        old_resources = appearance.get(Name.Resources, Dictionary())
+        resources = Dictionary(dict(old_resources.as_dict()))
+        old_fonts = resources.get(Name.Font, Dictionary())
+        resources.Font = Dictionary(dict(old_fonts.as_dict()))
+    except (AttributeError, TypeError, ValueError, PikepdfError):
+        return None
+    # Keep colours, transformations and clipping away from the new text, unless it is
+    # all in one q ... Q group already
+    if before and closed and min(q_open[:-1], default=0) < 1:
+        before = b'q\n%s\nQ' % before
+    return b'\n'.join((before, text.rstrip(), after)).strip() + b'\n', resources
+
+
 def _apply_appearance_stream(
     pdf: Pdf,
     annot: Annotation,
@@ -1133,12 +1188,14 @@ def _apply_appearance_stream(
     """Convert content stream to a Form XObject and save in annotation.
 
     The appearance stream is saved in the annotation dictionary (AP) under the normal
-    (N) key.
+    (N) key. What the old one draws besides the text is kept where possible.
     """
-    fonts_dict = Dictionary()
-    fonts_dict[da_info.font_name] = da_info.font.register(pdf)
-    resources = Dictionary(Font=fonts_dict)
-    xobj = _create_form_xobject(pdf, bbox, cs, resources)
+    content, resources = cs.build(), Dictionary(Font=Dictionary())
+    old = annot.obj.AP.get(Name.N) if Name.AP in annot.obj else None
+    if kept := _replace_variable_text(old, bbox, content):
+        content, resources = kept
+    resources.Font[da_info.font_name] = da_info.font.register(pdf)
+    xobj = _create_form_xobject(pdf, bbox, content, resources)
     if Name.AP in annot.obj:
         annot.obj.AP.N = xobj
     else:
@@ -1481,11 +1538,11 @@ def _layout_combed_text(
 
 
 def _create_form_xobject(
-    pdf: Pdf, bbox: Rectangle, content: ContentStreamBuilder, resources: Dictionary
+    pdf: Pdf, bbox: Rectangle, content: bytes, resources: Dictionary
 ) -> Stream:
     """Convert a content stream into a Form XObject."""
     return pdf.make_stream(
-        content.build(),
+        content,
         Type=Name.XObject,
         Subtype=Name.Form,
         FormType=1,
