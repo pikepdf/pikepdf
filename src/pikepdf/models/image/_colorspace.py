@@ -197,7 +197,10 @@ def mode(pim: PdfImageBase) -> str:
     mode.
     """
     m = ''
-    if pim.is_device_n:
+    if pim.image_mask:
+        # A stencil mask has no colour space; it extracts as a bilevel image.
+        m = '1'
+    elif pim.is_device_n:
         m = 'DeviceN'
     elif pim.is_separation:
         m = 'Separation'
@@ -222,6 +225,8 @@ def mode(pim: PdfImageBase) -> str:
             raise NotImplementedError(
                 "Not sure how to handle PDF image of this type"
             ) from e
+        if m == 'L' and pim.bits_per_component == 16:
+            m = 'I;16'
     if m == '':
         raise NotImplementedError(
             "Not sure how to handle PDF image of this type"

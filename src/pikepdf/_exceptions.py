@@ -28,6 +28,10 @@ class PageCopyWarning(PikepdfWarning):
     way that drops or orphans AcroForm form fields or fails to carry named
     destinations referenced by the copied pages. Use
     :meth:`pikepdf.Pdf.add_pages_from` to preserve them.
+
+    Also emitted by :meth:`pikepdf.Pdf.save` when the document has form widgets
+    that are not reachable from ``/AcroForm``. Copying pages can cause this, but
+    the widgets may also have been in the input file already.
     """
 
 

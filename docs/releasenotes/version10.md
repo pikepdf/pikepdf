@@ -18,6 +18,12 @@ the architecture notes on thread safety.
 
 ## v10.22.0 (unreleased)
 
+- The warning from {meth}`pikepdf.Pdf.save` about orphaned form widgets now says
+  that they may already have been in the input file. It read as if pages had been
+  copied, even when a file was only opened and saved. {issue}`834`
+- {attr}`pikepdf.PdfImage.mode` and {attr}`pikepdf.PdfInlineImage.mode` now
+  return `'1'` for a stencil mask (`/ImageMask true`), the mode it extracts
+  as. They raised `NotImplementedError`, because a mask has no colour space.
 - {meth}`pikepdf.Pdf.add_pages_from` no longer adds the fields of a multi-page
   form again for each page that has some of them. The copies had names such as
   `form1[0]+1`, fields under the original name could be missing from the page, and
@@ -76,7 +82,8 @@ the architecture notes on thread safety.
   or 4 bits per component, and to CCITT and JBIG2 images. This is how many programs
   store a GIF or PNG that has a transparent palette colour; it came out opaque.
   A palette image is still returned in mode `P`, with Pillow's
-  `info['transparency']` set; the other images now have an alpha channel, and an
+  `info['transparency']` set; the other images now have an alpha channel (mode `LA`
+  for grayscale images, including those with 1 bit per component), and an
   image with a CMYK palette is saved as `.png` instead of `.tiff`. Pass
   `apply_mask=False` to get the opaque image as before. A
   JPEG with such a mask raised `PdfError`, and is now extracted with it.
@@ -87,6 +94,20 @@ the architecture notes on thread safety.
   Added {meth}`pikepdf.canvas.ContentStreamBuilder.stroke`.
 - {meth}`pikepdf.Pdf.save` now raises {class}`pikepdf.PdfError` when the version in
   the header of a damaged PDF is too large a number to use. It raised `ValueError`.
+- Fixed {class}`pikepdf.form.RadioButtonGroup` for a group with one button that is
+  stored in the same dictionary as the group. It had no options, and setting its
+  value raised `AttributeError` after changing only part of the field.
+- Fixed extracting 16-bit grayscale images that have an ICC profile, which raised
+  {exc}`~pikepdf.exceptions.UnsupportedImageTypeError`.
+  {attr}`pikepdf.PdfImage.mode` of these images is now `I;16` instead of `L`.
+- 16-bit grayscale images with a soft mask or an explicit mask are now extracted in
+  mode `LA` instead of `RGBA`, like 8-bit ones. Those with a `/CalGray`
+  colour space were saved as an RGB PNG with a gray ICC profile, which is not
+  valid. The samples are still reduced to 8 bits, with a warning.
+- {meth}`pikepdf.Pdf.add_pages_from` now raises `IndexError` for a negative page
+  index that is before the first page. It was counted from the end a second time,
+  so the last five pages of a three-page document, `range(-5, 0)`, gave five
+  pages, with pages 2 and 3 copied twice.
 
 ## v10.21.0
 
