@@ -403,6 +403,24 @@ def test_padded_date_docinfo_to_metadata(trivial, docinfo_val, xmp_val):
         assert meta['xmp:CreateDate'] == xmp_val
 
 
+def test_invalid_reduced_precision_date_docinfo_from_xmp():
+    for bad in ['2023-13', '2023-00', 'abcd', '2023-1x', '0000']:
+        with pytest.raises(ValueError):
+            DateConverter.docinfo_from_xmp(bad)
+
+
+def test_invalid_reduced_precision_date_xmp_from_docinfo():
+    for bad in ['D:202313', 'D:202300', 'D:20230230', 'D:0000']:
+        with pytest.raises(ValueError):
+            DateConverter.xmp_from_docinfo(bad)
+
+
+def test_reduced_precision_date_trailing_whitespace_docinfo_from_xmp():
+    assert DateConverter.docinfo_from_xmp('2023\n') == 'D:2023'
+    assert DateConverter.docinfo_from_xmp('2023-11\n') == 'D:202311'
+    assert DateConverter.docinfo_from_xmp('2023-11-30\n') == 'D:20231130'
+
+
 def test_reduced_precision_date_roundtrip():
     VALS = ['2023', '2023-11', '1999', '2000-01', '2000-01-31']
     for xmp_date in VALS:
