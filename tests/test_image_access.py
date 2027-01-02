@@ -3482,6 +3482,95 @@ def test_1bit_gray_with_other_masks_stays_rgba():
     assert im.getchannel('A').tobytes() == b'\xff\x80'
 
 
+def _icc_palette(pdf, resources, space, *colors):
+    """An /Indexed colour space whose base is an ICC profile for *space*."""
+    if space == 'GRAY':
+        icc = (resources / 'Gray.icc').read_bytes()
+    else:
+        icc = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+        icc = icc[:16] + space.encode() + icc[20:]  # the profile's colour space
+    base = Array([Name.ICCBased, pdf.make_stream(icc, N=len(colors[0]))])
+    return Array([Name.Indexed, base, len(colors) - 1, String(b''.join(colors))])
+
+
+def _icc_space(im):
+    icc = im.info.get('icc_profile')
+    return icc and icc[16:20].decode()
+
+
+@pytest.mark.parametrize('bits, data', [(1, b'\x40\x80'), (8, b'\x00\x01\x01\x00')])
+@pytest.mark.parametrize('mask', [None, [1, 1], 'soft'])
+@pytest.mark.parametrize(
+    'space, colors, modes, expected',
+    [
+        ('GRAY', (b'\x00', b'\x80'), ('P', 'RGBA'), None),
+        ('RGB ', (b'\x00\x00\x00', b'\x80\x00\x00'), ('P', 'RGBA'), 'RGB '),
+        ('CMYK', (bytes(4), b'\x80\x00\x00\x00'), ('CMYK', 'RGBA'), 'CMYK'),
+    ],
+)
+def test_palette_icc_profile_matches_output(
+    resources, bits, data, mask, space, colors, modes, expected
+):
+    """The profile of a palette is kept only if it is valid for the output."""
+    pdf = pikepdf.new()
+    colorspace = _icc_palette(pdf, resources, space, *colors)
+    imobj = _image_stream(
+        pdf, bpc=bits, colorspace=colorspace, width=2, height=2, imbytes=data
+    )
+    if mask == 'soft':
+        imobj.SMask = _image_stream(
+            pdf,
+            bpc=8,
+            colorspace=Name.DeviceGray,
+            width=2,
+            height=2,
+            imbytes=b'\x00\x80\xff\x10',
+        )
+    elif mask:
+        imobj.Mask = Array(mask)
+    out = BytesIO()
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='.*converting to RGBA')
+        PdfImage(imobj).extract_to(stream=out)
+    im = Image.open(out)
+    assert im.mode in modes
+    if space == 'CMYK' and im.mode == 'RGBA':
+        expected = None
+    assert _icc_space(im) == expected
+
+
+def test_masked_cmyk_drops_icc_profile(resources):
+    pim = _image_with_smask(Name.DeviceCMYK, bytes(8), 2, 1, b'\xff\x80')
+    indexed = _icc_palette(pim._pdf_source, resources, 'CMYK', bytes(4))
+    pim.obj.ColorSpace = indexed[1]
+    assert _icc_space(pim.as_pil_image(apply_mask=False)) == 'CMYK'
+    with pytest.warns(UserWarning, match='converting to RGBA'):
+        im = pim.as_pil_image()
+    assert im.mode == 'RGBA'
+    assert _icc_space(im) is None
+
+
+@pytest.mark.parametrize(
+    'space, black, white, expected',
+    [
+        ('GRAY', b'\x00', b'\xff', 'GRAY'),
+        ('RGB ', bytes(3), b'\xff' * 3, None),
+        ('CMYK', b'\x00\x00\x00\xff', bytes(4), None),
+    ],
+)
+def test_ccitt_black_and_white_palette_icc_profile(
+    sandwich, resources, space, black, white, expected
+):
+    """A bilevel TIFF is grayscale, so only a gray profile is valid for it."""
+    xobj, pdf = sandwich
+    xobj.ColorSpace = _icc_palette(pdf, resources, space, black, white)
+    out = BytesIO()
+    assert PdfImage(xobj).extract_to(stream=out) == '.tif'
+    for im in Image.open(out), PdfImage(xobj).as_pil_image():
+        assert im.mode == '1'
+        assert _icc_space(im) == expected
+
+
 @pytest.mark.parametrize('mask', [[1], [1, 1, 2, 2], [Name.A, Name.B]])
 def test_colorkey_mask_malformed(mask):
     pim = _colorkey_image(b'\x01', Name.DeviceGray, 8, (1, 1), mask)

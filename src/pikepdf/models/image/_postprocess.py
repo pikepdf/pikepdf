@@ -166,6 +166,10 @@ def apply_mask(pim: PdfImage, im: Image.Image) -> Image.Image:
             UserWarning,
             stacklevel=3,
         )
+        if im.mode == 'CMYK':
+            # The profile is not valid for an RGB image. convert() copies im.info.
+            info.pop('icc_profile', None)
+            im.info.pop('icc_profile', None)
         im = im.convert('RGB')
         im.putalpha(alpha)
     im.info.update(info)

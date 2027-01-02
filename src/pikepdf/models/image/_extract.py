@@ -31,7 +31,10 @@ from pikepdf.models._image_exceptions import (
     UnsupportedImageTypeError,
 )
 from pikepdf.models.image._bomb import _pillow_pixel_limit
-from pikepdf.models.image._colorspace import apply_decode_array_to_palette
+from pikepdf.models.image._colorspace import (
+    apply_decode_array_to_palette,
+    icc_ncomponents,
+)
 from pikepdf.models.image._shared import (
     TERMINAL_FILTERS,
     PaletteData,
@@ -182,7 +185,9 @@ def extract_direct(
         palette = _ccitt_palette(pim, apply_decode_array=apply_decode_array)
         if palette is not None and not _is_white_and_black(palette):
             return None  # A bilevel TIFF cannot hold the palette's colours
-        if pim.colorspace == '/ICCBased':
+        # A bilevel TIFF is grayscale. A black and white palette may be based on a
+        # profile for another colour space, which is not valid for it.
+        if pim.colorspace == '/ICCBased' and icc_ncomponents(pim) == 1:
             icc = pim._iccstream.read_bytes()
         else:
             icc = None
@@ -484,8 +489,10 @@ def extract_transcoded(
     # as_pil_image (the pixel-space chokepoint), not here, so that it is applied
     # exactly once across all code paths.
     if pim.colorspace == '/ICCBased' and pim.icc is not None:
-        # types-Pillow leaves ImageCmsProfile.tobytes unannotated
-        im.info['icc_profile'] = pim.icc.tobytes()  # type: ignore[no-untyped-call]
+        # Pillow's palettes are RGB, so a gray profile is not valid for them
+        if im.mode != 'P' or icc_ncomponents(pim) == 3:
+            # types-Pillow leaves ImageCmsProfile.tobytes unannotated
+            im.info['icc_profile'] = pim.icc.tobytes()  # type: ignore[no-untyped-call]
     else:
         cal_icc = pim._synthesize_cal_icc()
         if cal_icc is not None:

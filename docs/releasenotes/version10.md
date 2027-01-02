@@ -104,6 +104,10 @@ the architecture notes on thread safety.
   mode `LA` instead of `RGBA`, like 8-bit ones. Those with a `/CalGray`
   colour space were saved as an RGB PNG with a gray ICC profile, which is not
   valid. The samples are still reduced to 8 bits, with a warning.
+- Images are no longer extracted with an ICC profile for a different colour space,
+  which is not valid. This affected palette images whose palette has a gray profile,
+  black and white CCITT images whose palette has an RGB or CMYK profile, and CMYK
+  images with a mask, which are converted to RGB. They now have no profile.
 - {meth}`pikepdf.Pdf.add_pages_from` now raises `IndexError` for a negative page
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
