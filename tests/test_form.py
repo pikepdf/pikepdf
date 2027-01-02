@@ -851,6 +851,43 @@ def test_multiline_wrap_charges_no_space_before_a_line_s_first_word(
         assert _lines_drawn(field.obj.AP.N) == expected
 
 
+@pytest.mark.parametrize('conversion_mode', ['implicit', 'explicit'])
+@pytest.mark.parametrize(
+    'box_width, text, expected',
+    [
+        (100, 'A   B', [b'A   B']),
+        (100, '  A\n B', [b'  A', b' B']),
+        # The spaces at a break are not drawn, and do not move the next line
+        (15, 'AA   BB', [b'AA', b'BB']),
+        # 'A   B' is 21.68pt wide, and 'A B' is 16.12pt
+        (21, 'A   B', [b'A', b'B']),
+        # A word that is too long stays on the line of its indent
+        (15, '  AA', [b'  AA']),
+        (100, 'A  \r\n\r\nB\rC\n', [b'A', b'B', b'C']),
+    ],
+    ids=['between', 'indent', 'at-break', 'measured', 'indent-long', 'trailing'],
+)
+def test_multiline_text_keeps_spaces(conversion_mode, box_width, text, expected):
+    with _make_multiline_text_field_pdf(
+        box_width, conversion_mode=conversion_mode
+    ) as pdf:
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = text
+        assert _lines_drawn(field._field.obj.AP.N) == expected
+
+
+def test_multiline_text_draws_glyphs_on_white_space_codes():
+    # These codes are white space in ASCII, but draw letters in this font
+    with _make_multiline_text_field_pdf(100, conversion_mode='implicit') as pdf:
+        pdf.Root.AcroForm.DR.Font.Helv.Encoding = Dictionary(
+            Type=Name.Encoding,
+            Differences=[9, Name.A, Name.B, 13, Name.C, 32, Name.D, Name.space],
+        )
+        field = Form(pdf, ExtendedAppearanceStreamGenerator)['body']
+        field.value = 'ABCD A\nB'
+        assert _lines_drawn(field._field.obj.AP.N) == [b'\t\n\r !\t', b'\n']
+
+
 def test_multiline_text_wraps_in_a_font_without_widths(form):
     # Form fields commonly use Helvetica, one of the standard 14 fonts, and leave out
     # its /Widths. Each letter counted as zero wide, so no line was ever wrapped.
