@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import contextmanager
@@ -1311,12 +1312,12 @@ def _encode_for_display(font: SimpleFont, text: str) -> bytes:
 
 def _fit_multiline(da_info: _DaInfo, text: str, bbox: Rectangle) -> _DaInfo:
     """Shrink an auto-sized font until the wrapped text fits in the bounding box."""
-    encoded_text = _encode_for_display(da_info.font, text)
+    encoded_lines = _encode_words(da_info.font, text)
     width, height = Decimal(bbox.width), Decimal(bbox.height)
     font_size = _AUTO_FONT_SIZE
     while True:
         da_info = da_info.with_font_size(font_size)
-        lines = _wrap_text(encoded_text, da_info, width)
+        lines = _wrap_text(encoded_lines, da_info, width)
         descent = da_info.font.convert_width(da_info.font.descent or 0, font_size)
         text_height = (
             da_info.text_ascent
@@ -1339,8 +1340,29 @@ def _line_width(line: bytes, da_info: _DaInfo) -> Decimal:
     )
 
 
-def _wrap_text(text: bytes, da_info: _DaInfo, width: Decimal) -> list[bytes]:
-    """Split encoded text into lines, wrapping those that are wider than width."""
+def _encode_words(font: SimpleFont, text: str) -> list[list[bytes]]:
+    """Split text into lines of words, and encode the words for the font.
+
+    The text is split before it is encoded, since a font with /Differences may use
+    the codes of ASCII white space for other glyphs (ISO 32000-2, 9.6.5). Each space
+    separates two words, so consecutive spaces have empty words between them.
+    """
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    if not lines[-1]:
+        lines.pop()  # A line break at the end does not start another line
+    return [
+        [
+            _encode_for_display(font, word)
+            for word in re.sub(r'[\t\v\f]', ' ', line).rstrip(' ').split(' ')
+        ]
+        for line in lines
+    ]
+
+
+def _wrap_text(
+    encoded_lines: list[list[bytes]], da_info: _DaInfo, width: Decimal
+) -> list[bytes]:
+    """Join words into lines, wrapping those that are wider than width."""
     font = da_info.font
     font_size = da_info.font_size
     # Word spacing in the PDF specification is something that is added *in addition* to
@@ -1349,11 +1371,12 @@ def _wrap_text(text: bytes, da_info: _DaInfo, width: Decimal) -> list[bytes]:
     word_spacing = Decimal(font.text_width(' ', font_size)) + (
         da_info.word_spacing or Decimal(0)
     )
+    space = _encode_for_display(font, ' ')
     lines: list[bytes] = []
-    for line in text.splitlines():
+    for words in encoded_lines:
         line_width: Decimal = Decimal(0)
         line_words: list[bytes] = []
-        for word in line.split():
+        for word in words:
             word_len = Decimal(font.text_width(word, font_size))
             # A space is drawn between two words, so the first word of a line is not
             # charged for one. Charging it measured every line a space wider than the
@@ -1362,16 +1385,18 @@ def _wrap_text(text: bytes, da_info: _DaInfo, width: Decimal) -> list[bytes]:
             # word. A word too long for the box still overflows to the right, as the
             # known issues of _layout_multiline_text() say it does.
             spacing = word_spacing if line_words else Decimal(0)
-            if line_words and line_width + spacing + word_len > width:
-                # Wrap if too long
-                lines.append(b' '.join(line_words))
+            if word and any(line_words) and line_width + spacing + word_len > width:
+                # Wrap if too long. The spaces at the break are not drawn.
+                while not line_words[-1]:
+                    line_words.pop()
+                lines.append(space.join(line_words))
                 line_width = word_len
                 line_words = [word]
             else:
                 # Append to end of current line
                 line_words.append(word)
                 line_width += spacing + word_len
-        lines.append(b' '.join(line_words))
+        lines.append(space.join(line_words))
     return lines
 
 
@@ -1402,8 +1427,8 @@ def _layout_multiline_text(
     width = Decimal(bbox.width)
     aligned = quadding in (1, 2) and da_info.text_matrix is None
     indent = Decimal(0)
-    encoded_text = _encode_for_display(da_info.font, text)
-    for lineno, line in enumerate(_wrap_text(encoded_text, da_info, width)):
+    encoded_lines = _encode_words(da_info.font, text)
+    for lineno, line in enumerate(_wrap_text(encoded_lines, da_info, width)):
         if lineno != 0:
             content.move_cursor_new_line()
         if not line:

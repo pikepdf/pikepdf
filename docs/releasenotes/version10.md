@@ -108,6 +108,10 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- {class}`pikepdf.form.ExtendedAppearanceStreamGenerator` now draws every space of
+  a multiline text field. It drew consecutive spaces as one, and dropped those at
+  the start of a line. Letters were also missing if the font has them on codes that
+  are white space in ASCII, such as 9 or 10.
 
 ## v10.21.0
 
