@@ -112,6 +112,10 @@ the architecture notes on thread safety.
   index that is before the first page. It was counted from the end a second time,
   so the last five pages of a three-page document, `range(-5, 0)`, gave five
   pages, with pages 2 and 3 copied twice.
+- Fixed `UnicodeDecodeError` from {class}`pikepdf.PdfImage` for images in a
+  Separation or DeviceN colour space whose colourant has a name that is not valid
+  UTF-8, such as a Japanese name in Shift-JIS, and from
+  {class}`pikepdf.PdfInlineImage` for a colour space with such a name.
 
 ## v10.21.0
 

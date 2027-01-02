@@ -861,8 +861,9 @@ class PdfInlineImage(PdfImageBase):
             cs_resources = self._resources.get('/ColorSpace')
             if cs_resources is None:
                 return None
-            return cs_resources.get(name)
-        except (AttributeError, TypeError):
+            # Unlike [], get() rejects a str that stands for invalid UTF-8
+            return cs_resources[name]
+        except (AttributeError, KeyError, TypeError, ValueError):
             return None
 
     @property

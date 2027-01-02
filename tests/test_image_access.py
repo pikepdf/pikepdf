@@ -1473,6 +1473,80 @@ def test_decode_array_default_separation_devicen(family, colourants, expected):
     assert PdfImage(xobj)._decode_array == expected
 
 
+# "Black" in Japanese, in Shift-JIS, as Adobe Illustrator CS3 writes it
+SHIFT_JIS_BLACK = '/ブラック'.encode('shift_jis')
+
+
+@pytest.mark.parametrize('indexed', [False, True])
+@pytest.mark.parametrize(
+    'colorspace',
+    [
+        b'[/Separation %s /DeviceCMYK << >>]',
+        b'[/DeviceN [/Cyan %s] /DeviceCMYK << >>]',
+    ],
+    ids=['separation', 'devicen'],
+)
+def test_colourant_name_not_utf8(colorspace, indexed):
+    # Colourant names should be UTF-8 (ISO 32000-1, 7.3.5), but not all are. That
+    # should make no difference to what we say about the image.
+    def describe(colourant):
+        pdf = Pdf.new()
+        cs = pikepdf.Object.parse(colorspace % colourant)
+        xobj = Stream(
+            pdf,
+            bytes(32),
+            BitsPerComponent=8,
+            ColorSpace=Array([Name.Indexed, cs, 0, bytes(2)]) if indexed else cs,
+            Width=4,
+            Height=4,
+            Type=Name.XObject,
+            Subtype=Name.Image,
+        )
+        original = xobj.ColorSpace.unparse()
+        pim = PdfImage(xobj)
+        with pytest.raises(pikepdf.models.image.HifiPrintImageNotTranscodableError):
+            pim.as_pil_image()
+        assert xobj.ColorSpace.unparse() == original
+        return pim.mode, pim.colorspace, pim.indexed, pim.palette, pim._decode_array
+
+    assert describe(SHIFT_JIS_BLACK) == describe(b'/Spot')
+
+
+def test_inline_image_colorspace_name_not_utf8():
+    pdf = Pdf.new()
+    page = pdf.add_blank_page()
+    page.Resources = Dictionary(ColorSpace=Dictionary(CS0=Name.DeviceGray))
+    page.Contents = pdf.make_stream(
+        b'BI /W 2 /H 1 /BPC 8 /CS %s ID \x00\x80 EI' % SHIFT_JIS_BLACK
+    )
+    [image] = parse_content_stream(page)
+    with pytest.raises(NotImplementedError, match='not sure how to get colorspace'):
+        image.iimage.colorspace
+
+    page.Resources = pikepdf.Object.parse(
+        b'<< /ColorSpace << %s /DeviceGray >> >>' % SHIFT_JIS_BLACK
+    )
+    [image] = parse_content_stream(page)
+    assert image.iimage.colorspace == '/DeviceGray'
+    with image.iimage.as_pil_image() as im:
+        assert im.tobytes() == b'\x00\x80'
+
+
+@pytest.mark.parametrize('resources', [b'[1]', b'/Name', b'(string)', b'1'])
+@pytest.mark.parametrize(
+    'conversion_mode', [pikepdf.implicit_conversion, pikepdf.explicit_conversion]
+)
+def test_inline_image_malformed_colorspace_resources(resources, conversion_mode):
+    with conversion_mode():
+        pdf = Pdf.new()
+        page = pdf.add_blank_page()
+        page.Resources = pikepdf.Object.parse(b'<< /ColorSpace %s >>' % resources)
+        page.Contents = pdf.make_stream(b'BI /W 1 /H 1 /BPC 8 /CS /CS0 ID \x00 EI')
+        [image] = parse_content_stream(page)
+        with pytest.raises(NotImplementedError, match='not sure how to get colorspace'):
+            image.iimage.colorspace
+
+
 @pytest.mark.parametrize(
     'colorspace',
     [

@@ -59,8 +59,11 @@ def _array_str(value: Object | str | list[Any]) -> list[Any]:
             return [_convert(subitem) for subitem in item]
         if isinstance(item, Stream | Dictionary | bytes | int | Decimal):
             return item
-        if isinstance(item, Name | str):
-            return str(item)
+        if isinstance(item, Name):
+            # Names need not be valid UTF-8. Decode them like Dictionary.keys().
+            return bytes(item).decode('utf-8', 'surrogateescape')
+        if isinstance(item, str):
+            return item
         if isinstance(item, String):
             return bytes(item)
         raise NotImplementedError(value)
